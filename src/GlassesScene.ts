@@ -3,10 +3,10 @@ import {
   type InputEvent, type Size, type UI,
 } from 'rapp'
 import { answer, cancel, clearConversation, fromTop, hasHistory, leaveAnswer, mode, press, problem, question, status } from './assistant'
-import { menuHeard, menuOn, openMenu, setButtons } from './handsFree'
+import { closeMenu, menuHeard, menuOn, openMenu, setButtons } from './handsFree'
 import { alarm, dismissAlarm, timersLine, todoLine } from './home'
 import { currentSettings } from './settings'
-import { speaking, voiceRefused } from './speech'
+import { speaking, stopSpeaking, voiceRefused } from './speech'
 import { weather } from './weather'
 
 // Black is see-through on the lens, so brightness alone says what matters most.
@@ -15,7 +15,7 @@ const padding = 8
 const actionsHeight = 36
 const statusHeight = 22
 const gaps = 8
-const slotCount = 3
+const slotCount = 5
 const dotSize = 8
 // the left part of the home screen, as wide as 12:44 PM
 const homeClockWidth = 158
@@ -122,6 +122,7 @@ export class GlassesScene extends UIScene {
     setInterval(() => this.tellTime(), CLOCK_MS)
     for (const part of [mode, answer, question, menuHeard]) part.subscribe(() => this.used())
     speaking.subscribe(() => this.used())
+    for (const part of [speaking, menuOn]) part.subscribe(() => this.refresh())
     setInterval(() => this.leaveOld(), LEAVE_CHECK_MS)
     this.render()
     this.refresh()
@@ -220,8 +221,8 @@ export class GlassesScene extends UIScene {
 
   private actionsFor(current: string): Action[] {
     const more: Action[] = this.overflow ? [{ label: this.atEnd ? 'Top' : 'More', say: /^(next|go on|next page)$/, run: () => this.turnPage() }] : []
-    // it leaves the last of the three places to More or New
     const finished: Action[] = alarm.get() ? [{ label: 'OK', say: /^(okay|stop|dismiss)$/, run: dismissAlarm }] : []
+    const stop: Action = { label: 'Stop', run: () => this.hush() }
     switch (current) {
       case 'starting':
         return [{ label: 'Cancel', run: cancel }]
@@ -233,9 +234,12 @@ export class GlassesScene extends UIScene {
       default:
         return [
           ...finished,
-          { label: 'Ask', say: /^ask (a )?question$/, run: press },
+          // while an answer is read aloud, Stop stays where it was as the answer came in
+          speaking.get() ? stop : { label: 'Ask', say: /^ask (a )?question$/, run: press },
           ...more,
           ...(hasHistory.get() ? [{ label: 'New', say: /^(new chat|start over)$/, run: () => this.startOver() }] : []),
+          // last, so that no other button moves when the mic closes by itself
+          ...(menuOn.get() && !speaking.get() ? [stop] : []),
         ]
     }
   }
@@ -249,6 +253,12 @@ export class GlassesScene extends UIScene {
       this.usable[i].set(action !== undefined)
       this.boxes[i].set(action ? colors.button : colors.off)
     }
+  }
+
+  // Ends the voice and closes the mic.
+  private hush(): void {
+    closeMenu()
+    stopSpeaking()
   }
 
   private startOver(): void {
@@ -327,7 +337,9 @@ export class GlassesScene extends UIScene {
   protected override buildContent(): UI {
     return Column({}, [
       Row({ align: 'center', justify: 'between' }, [
-        Row({ align: 'center', justify: 'start' }, [this.slot(0), Space(6), this.slot(1), Space(6), this.slot(2)]),
+        Row({ align: 'center', justify: 'start' }, [
+          this.slot(0), Space(6), this.slot(1), Space(6), this.slot(2), Space(6), this.slot(3), Space(6), this.slot(4),
+        ]),
         Text({ str: this.topClock, maxLines: 1 }).style({ fontSize: 16, textColor: colors.dim }),
       ]).style({ width: Dimension.percent(1), height: actionsHeight }),
       Space(4),

@@ -1,6 +1,6 @@
 {
   "package": "dev.asklens.glasses",
-  "version": "0.3.0+3",
+  "version": "0.3.1+4",
   "name": "@string/app_name",
   "lang": "system",
   "icon": "res/app_icon.svg",

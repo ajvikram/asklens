@@ -11,7 +11,8 @@ OpenAI-compatible `/v1/chat/completions` works.
 - **A home screen.** Clock, date, weather, your timers and your to-do list.
 - **Timers and a list by voice**, without the model: see [What you can say](#what-you-can-say).
 - **Hands-free.** The mic opens when the app starts and after each answer. Ask, pause, and it sends. Say
-  "stop" to end an answer. It closes by itself after about 20 seconds.
+  "stop" or press **Stop** to end an answer, its voice or the listening. The mic closes by itself after about
+  20 seconds.
 - **Or the crown.** Turn it to a button, press to choose.
 - **Follow-up questions.** The last eight messages go along with each question. **New** starts over.
 - **Back to the home screen.** An answer nobody uses leaves the lens after a minute, or later if it is long. A
@@ -22,9 +23,9 @@ OpenAI-compatible `/v1/chat/completions` works.
 It is an rApp: it runs inside the official RayNeo app and uses RayNeo's SDK. This project is not made or
 endorsed by RayNeo.
 
-**Status:** early. AskLens is a trimmed version of an app I built and tested on real RayNeo iO glasses. The
-home screen of this build has been tried on them too; its answers have been tested with a simulated phone and a
-real vLLM server. Reports are welcome.
+**Status:** early. AskLens is a trimmed version of an app I built and tested on real RayNeo iO glasses. This
+trimmed version has been tried on them with Google Gemini, and with a simulated phone and a real vLLM server.
+Other providers are untested. Reports are welcome.
 
 ## What you can say
 

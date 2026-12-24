@@ -15,6 +15,13 @@ async function askByVoice(app, text) {
   stop()
 }
 
+async function askAfterPress(app) {
+  app.press('Ask')
+  await until('listening', () => app.assistant.mode.get() === 'listening')
+  app.say('Who are you?')
+  await until('the answer', () => app.assistant.hasHistory.get())
+}
+
 test('a spoken question is answered, and the mic opens for the next one', async () => {
   const server = await startServer()
   const app = await startApp(server.url)
@@ -66,6 +73,42 @@ test('"stop" closes the mic', async () => {
   await until('a closed mic', () => !app.phone.mic)
   assert.equal(server.asked.length, 0)
 })
+
+test('Stop closes the open mic, and it stays closed', async () => {
+  const server = await startServer()
+  const app = await startApp(server.url)
+  await until('an open mic', () => app.phone.mic)
+  assert.deepEqual(app.buttons(), ['Ask', 'Stop'])
+  app.press('Stop')
+  assert.deepEqual(app.buttons(), ['Ask'])
+  await wait(5)
+  assert.equal(app.phone.mic, undefined)
+  await askAfterPress(app)
+  await until('an open mic', () => app.menuOn.get() && app.phone.mic)
+  assert.deepEqual(app.buttons(), ['Ask', 'New', 'Stop'])
+  await until('the mic to close by itself', () => !app.menuOn.get())
+  assert.deepEqual(app.buttons(), ['Ask', 'New'])
+})
+
+for (const handsFree of [true, false]) {
+  test(`Stop ends the voice after the answer is complete, hands-free ${handsFree ? 'on' : 'off'}`, async () => {
+    const server = await startServer({ reply: () => ['It is 60 degrees outside right now. ', 'The wind is calm.'] })
+    const app = await startApp(server.url, { speakAnswers: true, handsFree })
+    app.phone.playMs = 20_000
+    app.closeMenu()
+    app.assistant.submit('How is the weather?')
+    await until('the whole answer', () => app.assistant.hasHistory.get() && idle(app))
+    assert.ok(app.speaking.get())
+    assert.deepEqual(app.buttons(), ['Stop', 'New'])
+    app.press('Stop')
+    assert.equal(app.speaking.get(), false)
+    assert.deepEqual(app.buttons(), ['Ask', 'New'])
+    assert.match(app.assistant.answer.get(), /calm/, 'the answer stays on the lens')
+    await wait(5)
+    assert.equal(app.phone.mic, undefined, 'the mic stays closed')
+    assert.equal(app.speaking.get(), false)
+  })
+}
 
 test('"stop" ends a running answer', async () => {
   const server = await startServer({ reply: () => Array(100).fill('word ') })
