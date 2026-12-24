@@ -156,6 +156,58 @@ test('a phone that never opens the mic does not hang the app', async () => {
   await until('the answer', () => app.assistant.hasHistory.get())
 })
 
+test('a session that the phone cancels as it starts is opened again', async () => {
+  const server = await startServer()
+  const app = await startApp(server.url, { handsFree: false })
+  // 0 loses the session, 0.1 says so as cancelled
+  const dice = [0, 0.1, 1]
+  app.phone.random = () => dice.shift() ?? 1
+  app.phone.flaky = 0.3
+  app.press('Ask')
+  await until('listening', () => app.assistant.mode.get() === 'listening')
+  assert.ok(app.phone.mic)
+})
+
+test('a mic that opens late for a cancelled question is not taken for the next one', async () => {
+  const server = await startServer()
+  const app = await startApp(server.url, { handsFree: false })
+  // the first start takes 5 s to answer, and by then its session is lost
+  const dice = [1, 0, 0.5, 0, 0.5]
+  app.phone.random = () => dice.shift() ?? 0.9
+  app.phone.flaky = 0.3
+  app.press('Ask')
+  await wait(1)
+  app.press('Cancel')
+  app.phone.silent = true
+  await wait(1)
+  app.press('Ask')
+  await wait(5)
+  app.phone.silent = false
+  assert.equal(app.assistant.mode.get(), 'starting')
+  await until('listening', () => app.assistant.mode.get() === 'listening')
+  assert.ok(app.phone.mic, 'the mic is open')
+  app.say('Hello')
+  await wait(1)
+  app.press('Send')
+  await until('the question', () => server.asked.length === 1)
+})
+
+test('words spoken while the mic still opens are sent', async () => {
+  const server = await startServer()
+  const app = await startApp(server.url)
+  await until('an open mic', () => app.phone.mic)
+  // the next start takes 5 s to answer
+  const dice = [1, 1, 0, 0.5]
+  app.phone.random = () => dice.shift() ?? 0.9
+  app.phone.flaky = 0.3
+  app.press('Ask')
+  await wait(1.5)
+  assert.equal(app.assistant.mode.get(), 'starting')
+  app.say('What time is it?')
+  await until('the question', () => server.asked.length === 1)
+  assert.equal(server.asked[0].messages.at(-1).content, 'What time is it?')
+})
+
 test('settings refuse hosts the build cannot reach, and a new build drops the old address', async () => {
   const server = await startServer()
   const app = await startApp(server.url, { baseUrl: 'https://old.example.com/v1', apiKey: 'old', language: 'de-DE' })

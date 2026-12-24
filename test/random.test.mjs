@@ -21,19 +21,22 @@ describe('random use', { concurrency: SEEDS }, () => {
       const random = dice(seed)
       const pick = list => list[Math.floor(random() * list.length)]
       let broken = false
-      const server = await startServer({ reply: () => broken ? { status: 500, body: 'broken' } : pick([['Paris.'], ['It is Paris. ', 'It lies on the Seine. ', 'It is large.']]) })
+      const server = await startServer({ reply: () => broken ? { status: 500, body: 'broken' } : pick([['Paris.'], ['It is ', null], ['It is Paris. ', 'It lies on the Seine. ', 'It is large.']]) })
       const app = await startApp(server.url, { speakAnswers: random() < 0.5 })
+      app.phone.random = random
       for (let step = 0; step < STEPS; step++) {
         const roll = random()
         if (roll < 0.4) app.lens.tap(Math.floor(random() * Math.max(1, app.buttons().length)))
         else if (roll < 0.8) app.say(pick(WORDS))
         else if (roll < 0.85) app.phone.silent = !app.phone.silent
         else if (roll < 0.9) app.phone.locked = !app.phone.locked
-        else if (roll < 0.95) broken = !broken
+        else if (roll < 0.93) broken = !broken
+        else if (roll < 0.96) app.phone.flaky = app.phone.flaky ? 0 : 0.3
         else app.phone.server = app.phone.server === server.url ? 'http://127.0.0.1:1' : server.url
         await wait(random() * random() * 5)
       }
       broken = app.phone.silent = app.phone.locked = false
+      app.phone.flaky = 0
       app.phone.server = server.url
       await wait(60)
       assert.equal(app.assistant.mode.get(), 'idle')

@@ -43,7 +43,7 @@ let busyUntil = 0
 // goes up with every question and every Stop, so a step that was still waiting knows it is over
 let turn = 0
 // a session that failed before its start had answered
-let early: { sessionId: string; code: string; message: string } | undefined
+const early = new Map<string, { code: string; message: string }>()
 const segments = new Map<string, { revision: number; text: string }>()
 
 const SPEECH_DOWN = "RayNeo's speech recognition is not answering. Check the phone's internet and try again."
@@ -62,17 +62,17 @@ export async function initAssistant(): Promise<void> {
     if (seen && seen.revision > result.revision) return
     segments.set(result.segmentId, { revision: result.revision, text: result.text })
     question.set([...segments.values()].map(s => s.text).join(' '))
-    clearTimeout(pause)
-    if (currentSettings().handsFree) pause = setTimeout(() => sendAfterPause(result.sessionId), PAUSE_MS)
+    waitForPause(result.sessionId)
   })
   speechRecognition.onState(session => {
+    if (phase === 'starting' && ['completed', 'cancelled'].includes(session.state)) early.set(session.sessionId, { code: 'ASR_FAILED', message: 'Speech recognition stopped' })
     adoptSession(session.sessionId)
     if (session.sessionId !== sessionId) return
     if (session.state === 'completed') finishListening().catch(fail)
     else if (session.state === 'cancelled' && phase === 'listening') fail('Listening stopped')
   })
   speechRecognition.onError(error => {
-    if (phase === 'starting') early = error
+    if (phase === 'starting') early.set(error.sessionId, error)
     // after Send, finishListening owns the outcome and falls back to the live words
     if (error.sessionId !== sessionId || phase !== 'listening') return
     const heard = question.get().trim()
@@ -93,7 +93,8 @@ function listenAgain(code: string): boolean {
   if (code === 'BUSY' ? Date.now() >= busyUntil : ++dropped > MAX_DROPPED) return false
   dropSession()
   setPhase('starting', code === 'BUSY' ? 'Mic busy, waiting' : 'Starting again')
-  setTimeout(() => listen().catch(fail), BUSY_RETRY_MS)
+  const mine = turn
+  setTimeout(() => void listen(mine), BUSY_RETRY_MS)
   return true
 }
 
@@ -105,6 +106,11 @@ function adoptSession(id: string): void {
 // A hands-free session that ended, so its late events are not taken for the next question.
 export function ignoreSession(id: string): void {
   endedId = id
+}
+
+function waitForPause(id: string): void {
+  clearTimeout(pause)
+  if (currentSettings().handsFree) pause = setTimeout(() => sendAfterPause(id), PAUSE_MS)
 }
 
 function sendAfterPause(id: string): void {
@@ -162,45 +168,54 @@ async function startListening(): Promise<void> {
   setPhase('starting', 'Starting mic')
   busyUntil = Date.now() + BUSY_WAIT_MS
   dropped = 0
-  await listen()
+  await listen(turn)
 }
 
-async function listen(): Promise<void> {
-  // cancelled while waiting for the mic
-  if (phase !== 'starting') return
+// Still waiting for the mic for this question, neither cancelled nor asked anew.
+const waiting = (mine: number) => mine === turn && phase === 'starting'
+
+async function listen(mine: number): Promise<void> {
+  try {
+    await openMic(mine)
+  } catch (e) {
+    if (mine === turn) fail(e)
+  }
+}
+
+async function openMic(mine: number): Promise<void> {
+  if (!waiting(mine)) return
   const caps = await limit(speechRecognition.capabilities(), START_LIMIT_MS)
+  if (!waiting(mine)) return
   if (!caps.available) return fail('Speech recognition is unavailable')
 
   segments.clear()
   question.set('')
-  early = undefined
-  const session = await openSession({
+  early.clear()
+  const session = await openSession(mine, {
     source: caps.sources.includes('glasses') ? 'glasses' : caps.defaultSource,
     language: currentSettings().language,
   })
   if (!session) return
   sessionId = session.sessionId
-  const lost = failedEarly(session.sessionId)
+  const lost = early.get(session.sessionId)
   if (lost) {
     if (MIC_NOT_YET.has(lost.code) && listenAgain(lost.code)) return
     return fail(lost, 'Speech')
   }
   setPhase('listening', 'Listening')
-}
-
-function failedEarly(id: string) {
-  return early?.sessionId === id ? early : undefined
+  // words can come before the start has answered
+  if (question.get()) waitForPause(session.sessionId)
 }
 
 // Waits while the mic is still held from an earlier question. Returns undefined once cancelled.
-async function openSession(options: Parameters<typeof speechRecognition.start>[0]) {
-  while (phase === 'starting') {
+async function openSession(mine: number, options: Parameters<typeof speechRecognition.start>[0]) {
+  while (waiting(mine)) {
     try {
       const session = await limit(speechRecognition.start(options), START_LIMIT_MS, late => cancelSpeech(late.sessionId))
-      if (phase === 'starting') return session
+      if (waiting(mine)) return session
       cancelSpeech(session.sessionId)
     } catch (e) {
-      if (phase !== 'starting') return undefined
+      if (!waiting(mine)) return undefined
       if (!(MIC_NOT_YET.has(codeOf(e) ?? '') || micBusy(e)) || Date.now() >= busyUntil) throw e
       status.set('Mic busy, waiting')
       await new Promise<void>(resolve => setTimeout(resolve, BUSY_RETRY_MS))

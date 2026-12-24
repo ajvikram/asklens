@@ -5,6 +5,9 @@ export const phone = {
   mic: undefined,
   // the phone never answers a request for the mic, as after it lost the glasses
   silent: false,
+  // how often, from 0 to 1, the phone's speech recognition misbehaves, and the dice for it
+  flaky: 0,
+  random: Math.random,
   locked: false,
   playMs: 1500,
   saved: {},
@@ -41,6 +44,15 @@ export const files = { promises: { writeFile: async () => {} } }
 
 // a real phone ends a session in which nobody speaks
 const SILENCE_MS = 10_000
+const FAILURES = ['ASR_FAILED', 'UNAVAILABLE', 'BUSY', 'ASR_NO_SPEECH']
+const bad = () => phone.random() < phone.flaky
+
+function lose(sessionId) {
+  if (phone.mic?.sessionId === sessionId) phone.mic = undefined
+  if (phone.random() < 0.2) speechRecognition.onState.fire({ sessionId, state: 'cancelled', text: '' })
+  else speechRecognition.onError.fire({ sessionId, code: FAILURES[Math.floor(phone.random() * FAILURES.length)], message: 'flaky' })
+}
+
 export const speechRecognition = {
   onResult: event(),
   onState: event(),
@@ -51,6 +63,10 @@ export const speechRecognition = {
     if (phone.mic) throw { code: 'BUSY' }
     const sessionId = `s${++phone.sessions}`
     phone.mic = { sessionId, text: '' }
+    // lost before the start has answered, or a little later
+    if (bad()) lose(sessionId)
+    else if (bad()) setTimeout(() => lose(sessionId), phone.random() * 3000)
+    if (bad()) await new Promise(resolve => setTimeout(resolve, phone.random() * 10_000))
     setTimeout(() => {
       if (phone.mic?.sessionId !== sessionId || phone.mic.text) return
       phone.mic = undefined
@@ -63,6 +79,12 @@ export const speechRecognition = {
   },
   async finish(id) {
     const text = phone.mic?.sessionId === id ? phone.mic.text : ''
+    // it hangs with the mic held, and then fails
+    if (bad()) {
+      await new Promise(resolve => setTimeout(resolve, 20_000))
+      await speechRecognition.cancel(id)
+      throw { code: 'HOST_ERROR' }
+    }
     await speechRecognition.cancel(id)
     return { text }
   },

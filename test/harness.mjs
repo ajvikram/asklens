@@ -31,7 +31,8 @@ export async function until(what, check, seconds = 60) {
 
 // The app as it runs on the phone, with its own state, connected to a server.
 export async function startApp(server, saved = {}) {
-  const local = here('../build/test/local.ts')
+  // one for each process, because test files run at the same time
+  const local = here(`../build/test/local-${process.pid}.ts`)
   const outfile = here(`../build/test/app-${process.pid}-${++started}.mjs`)
   await mkdir(here('../build/test'), { recursive: true })
   await writeFile(local, `export const built = ${JSON.stringify(built)}\n`)
@@ -66,7 +67,7 @@ const wav = Buffer.alloc(3200)
 wav.writeUInt32LE(32_000, 28)
 
 // An OpenAI-compatible server. reply gets the request body and returns the pieces of the answer, or
-// {status, body}. speech: false gives no voice.
+// {status, body}; a null piece cuts the connection there. speech: false gives no voice.
 export async function startServer({ reply = () => ['Hello ', 'there.'], speech = true } = {}) {
   const asked = []
   const server = createServer(async (req, res) => {
@@ -81,6 +82,7 @@ export async function startServer({ reply = () => ['Hello ', 'there.'], speech =
     if (!Array.isArray(answer)) return res.writeHead(answer.status).end(answer.body)
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     for (const content of answer) {
+      if (content === null) return res.destroy()
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
       await wait(0.3)
     }
