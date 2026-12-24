@@ -18,8 +18,8 @@ OpenAI-compatible `/v1/chat/completions` works.
 It is an rApp: it runs inside the official RayNeo app and uses RayNeo's SDK. This project is not made or
 endorsed by RayNeo.
 
-**Status:** early. It grew out of the app I use on my own glasses, but this trimmed version has so far been
-tested with a simulated phone and a real vLLM server, not yet on glasses. Reports are welcome.
+**Status:** early. AskLens is a trimmed version of an app I built and tested on real RayNeo iO glasses. The
+trimmed build itself has been tested with a simulated phone and a real vLLM server. Reports are welcome.
 
 ## Install
 
