@@ -36,7 +36,7 @@ export async function until(what, check, seconds = 60) {
 }
 
 // The app as it runs on the phone, with its own state, connected to a server.
-export async function startApp(server, saved = {}) {
+export async function startApp(server, saved = {}, { place, stored = {} } = {}) {
   // one for each process, because test files run at the same time
   const local = here(`../build/test/local-${process.pid}.ts`)
   const outfile = here(`../build/test/app-${process.pid}-${++started}.mjs`)
@@ -47,16 +47,18 @@ export async function startApp(server, saved = {}) {
     alias: { rapp: here('phone.mjs') },
     // the tests need no setup, and must not use the address of a real one
     plugins: [{ name: 'local', setup: b => b.onResolve({ filter: /^\.\/local$/ }, () => ({ path: local })) }],
-    banner: { js: 'const fetch = (url, options) => globalThis.fetch(String(url).replace(/^https:\\/\\/llm\\.example\\.com/, phone.server), options);' },
+    banner: { js: 'const fetch = (url, options) => globalThis.fetch(String(url).replace(/^https:\\/\\/(llm\\.example|api\\.open-meteo)\\.com/, phone.server), options);' },
   })
   speedUp()
   const app = await import(pathToFileURL(outfile))
   app.phone.server = server
-  app.phone.saved = { settings: saved }
+  app.phone.saved = { ...stored, settings: saved }
+  app.phone.place = place
   await app.assistant.initAssistant()
   const lens = new app.GlassesScene()
   lens.onCreate()
   app.initHandsFree()
+  await app.home.initHome()
   return {
     ...app,
     lens,
@@ -76,10 +78,15 @@ wav.writeUInt32LE(32_000, 28)
 // {status, body}; a null piece cuts the connection there. speech: false gives no voice.
 export async function startServer({ reply = () => ['Hello ', 'there.'], speech = true } = {}) {
   const asked = []
+  const forecasts = []
   const server = createServer(async (req, res) => {
     let text = ''
     for await (const part of req) text += part
     const body = text && JSON.parse(text)
+    if (req.url.startsWith('/v1/forecast?')) {
+      forecasts.push(new URL(req.url, 'http://x').searchParams)
+      return res.end(JSON.stringify({ current: { temperature_2m: 61.6, weather_code: 65 }, daily: { temperature_2m_max: [63.2], temperature_2m_min: [55.9], precipitation_probability_max: [100] } }))
+    }
     if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'demo' }] }))
     if (req.url === '/v1/audio/speech' && speech) return res.end(wav)
     if (req.url !== '/v1/chat/completions') return res.writeHead(404).end()
@@ -95,5 +102,5 @@ export async function startServer({ reply = () => ['Hello ', 'there.'], speech =
     res.end('data: [DONE]\n\n')
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { url: `http://127.0.0.1:${server.address().port}`, port: server.address().port, asked, close: () => server.close() }
+  return { url: `http://127.0.0.1:${server.address().port}`, port: server.address().port, asked, forecasts, close: () => server.close() }
 }

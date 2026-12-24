@@ -4,6 +4,7 @@ import { httpProblem } from './chat'
 import { closeMenu, openMenu } from './handsFree'
 import { apiUrl, authHeaders, currentSettings, saveSettings, validateSettings, type Settings } from './settings'
 import { stopSpeaking } from './speech'
+import { refreshWeather } from './weather'
 
 const colors = { label: 0xa8a8a8, text: 0xf4f4f4, accent: 0x9de9c6 }
 // as many model names as fit under the button
@@ -42,6 +43,7 @@ export class PhoneScene extends UIScene {
   private readonly result = state('')
   private readonly voiceLabel = state('')
   private readonly handsFreeLabel = state('')
+  private readonly weatherLabel = state('')
   private readonly inSettings = state(false)
 
   protected override onCreate(): void {
@@ -63,6 +65,7 @@ export class PhoneScene extends UIScene {
   private showSwitches(): void {
     this.voiceLabel.set(currentSettings().speakAnswers ? 'Voice: on' : 'Voice: off')
     this.handsFreeLabel.set(currentSettings().handsFree ? 'Hands-free: on' : 'Hands-free: off')
+    this.weatherLabel.set(currentSettings().weather ? 'Weather: on' : 'Weather: off')
   }
 
   private async store(next: Settings): Promise<boolean> {
@@ -87,6 +90,11 @@ export class PhoneScene extends UIScene {
     const s = currentSettings()
     if (s.speakAnswers) stopSpeaking()
     await this.store({ ...s, speakAnswers: !s.speakAnswers })
+  }
+
+  private async toggleWeather(): Promise<void> {
+    const s = currentSettings()
+    if (await this.store({ ...s, weather: !s.weather })) refreshWeather()
   }
 
   private async save(): Promise<void> {
@@ -147,7 +155,13 @@ export class PhoneScene extends UIScene {
         wide(this.voiceLabel, () => void this.toggleVoice()),
       ]),
       Space(12),
-      wide('Settings', () => this.openSettings(true)),
+      Row({}, [
+        wide(this.weatherLabel, () => void this.toggleWeather()),
+        Space(12),
+        wide('Settings', () => this.openSettings(true)),
+      ]),
+      Space(12),
+      Text({ str: 'Weather by Open-Meteo.com, for about where this phone is.' }).style({ width: Dimension.percent(1), fontSize: 12, textColor: colors.label }),
     ]).style({ width: Dimension.percent(1) })
   }
 

@@ -74,7 +74,7 @@ async function main() {
     model ??= (await ask?.question('Model (blank for the server\'s own): '))?.trim() ?? ''
     const hosts = [...new Set([host, ...(values.also ?? []).map(text => endpoint(text).host)])]
     const manifest = JSON.parse(await readFile(new URL('manifest.template.json', root), 'utf8'))
-    await writeFile(new URL('manifest.json', root), `${JSON.stringify({ ...manifest, networkHosts: hosts }, null, 2)}\n`)
+    await writeFile(new URL('manifest.json', root), `${JSON.stringify({ ...manifest, networkHosts: [...new Set([...hosts, ...manifest.networkHosts])] }, null, 2)}\n`)
     await writeFile(new URL('src/local.ts', root), `// Written by npm run setup.\nexport const built = ${JSON.stringify({ baseUrl, model, hosts }, null, 2)}\n`)
     console.log(`Wrote manifest.json and src/local.ts for ${hosts.join(', ')}. Next: npm run build`)
   } finally {

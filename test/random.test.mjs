@@ -6,7 +6,7 @@ import { startApp, startServer, until, wait } from './harness.mjs'
 // happened, a plain question must work once they behave again.
 const SEEDS = Number(process.env.SEEDS ?? 6)
 const STEPS = 60
-const WORDS = ['ask', 'stop', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send']
+const WORDS = ['ask', 'stop', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay']
 
 function dice(seed) {
   return () => {
@@ -22,7 +22,7 @@ describe('random use', { concurrency: SEEDS }, () => {
       const pick = list => list[Math.floor(random() * list.length)]
       let broken = false
       const server = await startServer({ reply: () => broken ? { status: 500, body: 'broken' } : pick([['Paris.'], ['It is ', null], ['It is Paris. ', 'It lies on the Seine. ', 'It is large.']]) })
-      const app = await startApp(server.url, { speakAnswers: random() < 0.5 })
+      const app = await startApp(server.url, { speakAnswers: random() < 0.5 }, { place: random() < 0.5 ? { latitude: 40.7128, longitude: -74.006 } : undefined })
       app.phone.random = random
       for (let step = 0; step < STEPS; step++) {
         const roll = random()

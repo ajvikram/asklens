@@ -2,10 +2,12 @@ import {
   Button, Column, Dimension, KeyEvent, Row, Scroll, Space, Text, UIScene, scrollController, state,
   type InputEvent, type Size, type UI,
 } from 'rapp'
-import { answer, cancel, clearConversation, hasHistory, leaveAnswer, mode, press, problem, question, status } from './assistant'
+import { answer, cancel, clearConversation, fromTop, hasHistory, leaveAnswer, mode, press, problem, question, status } from './assistant'
 import { menuHeard, menuOn, openMenu, setButtons } from './handsFree'
+import { alarm, dismissAlarm, timersLine, todoLine } from './home'
 import { currentSettings } from './settings'
 import { speaking, voiceRefused } from './speech'
+import { weather } from './weather'
 
 // Black is see-through on the lens, so brightness alone says what matters most.
 const colors = { text: 0xffffff, dim: 0xa6a6a6, focus: 0x5c5c5c, button: 0x1e1e1e, off: 0x000000 }
@@ -15,6 +17,9 @@ const statusHeight = 22
 const gaps = 8
 const slotCount = 3
 const dotSize = 8
+// the left part of the home screen, as wide as 12:44 PM
+const homeClockWidth = 158
+const homeGap = 14
 // A button is as wide as its word. The glasses keep about 12 free on each side of a label and wrap one
 // that does not fit, so this leaves some room to spare.
 const BUTTON_PADDING = 40
@@ -44,6 +49,10 @@ function clockText(): string {
   return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 }
 
+function dateText(): string {
+  return new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
 function buttonWidth(label: string): number {
   return [...label].reduce((sum, letter) => sum + (/[MWmw]/.test(letter) ? WIDE : /[fijlrt ]/.test(letter) ? NARROW : USUAL), BUTTON_PADDING)
 }
@@ -53,8 +62,17 @@ function buttonWidth(label: string): number {
 export class GlassesScene extends UIScene {
   // 540x220 is the iO lens; onResize corrects it if the host reports otherwise
   private height = 220
+  private readonly homeWidth = state(540 - 2 * padding - homeClockWidth - homeGap)
   private readonly answerHeight = state(this.mainHeight())
   private readonly clock = state(clockText())
+  private readonly date = state(dateText())
+  // the small clock in the corner, for when the home screen is away
+  private readonly topClock = state('')
+  // the home screen and the text take turns in the same place
+  private readonly homeHeight = state(0)
+  private readonly homeLight = state(0)
+  private readonly homeTitle = state('')
+  private readonly homeRest = state('')
   // keep the newest streamed words in view while the answer grows
   private readonly follow = state(true)
   private readonly page = state('')
@@ -85,17 +103,23 @@ export class GlassesScene extends UIScene {
     })
     for (const part of [question, answer, status, problem, menuHeard]) part.subscribe(() => this.render())
     for (const part of [menuOn, voiceRefused]) part.subscribe(() => this.render())
+    for (const part of [timersLine, todoLine]) part.subscribe(() => this.render())
+    alarm.subscribe(() => {
+      this.render()
+      this.refresh()
+    })
     mode.subscribe(next => {
       // each new answer follows its words as they stream in, even after More or Top
       if (next === 'thinking' || next === 'listening') this.follow.set(true)
       this.render()
       this.refresh()
     })
+    fromTop.subscribe(top => this.follow.set(!top))
     hasHistory.subscribe(() => {
       this.render()
       this.refresh()
     })
-    setInterval(() => this.clock.set(clockText()), CLOCK_MS)
+    setInterval(() => this.tellTime(), CLOCK_MS)
     for (const part of [mode, answer, question, menuHeard]) part.subscribe(() => this.used())
     speaking.subscribe(() => this.used())
     setInterval(() => this.leaveOld(), LEAVE_CHECK_MS)
@@ -106,7 +130,8 @@ export class GlassesScene extends UIScene {
   protected override onResize(size: Size): void {
     super.onResize(size)
     this.height = size.height
-    this.answerHeight.set(this.mainHeight())
+    this.homeWidth.set(size.width - 2 * padding - homeClockWidth - homeGap)
+    this.place(this.homeHeight.get() > 0)
   }
 
   // Keys the buttons did not use: a press with no button chosen presses the first one.
@@ -129,8 +154,30 @@ export class GlassesScene extends UIScene {
     return Math.max(40, this.height - 2 * padding - actionsHeight - statusHeight - gaps)
   }
 
+  private tellTime(): void {
+    this.clock.set(clockText())
+    this.date.set(dateText())
+    this.topClock.set(this.homeHeight.get() ? '' : clockText())
+  }
+
+  // Shows either the home screen or the text, never both.
+  private place(home: boolean): void {
+    this.homeHeight.set(home ? this.mainHeight() : 0)
+    this.homeLight.set(home ? 1 : 0)
+    this.answerHeight.set(home ? 0 : this.mainHeight())
+    this.tellTime()
+  }
+
+  // A timer comes first, then the list, and with neither, what can be said.
+  private fillHome(handsFree: boolean): void {
+    const todo = todoLine.get()
+    const help = handsFree ? 'Try "Set a timer for 5 minutes" or "Add milk to my list".' : 'It answers questions, sets timers and keeps a list.'
+    this.homeTitle.set(alarm.get() || timersLine.get() || (todo ? 'To do' : handsFree ? 'Just ask.' : 'Press the crown and speak.'))
+    this.homeRest.set(todo || help)
+  }
+
   // What each step shows: while listening, the words heard so far fill the screen; after a
-  // failure, the reason and how to try again; before the first question, what can be said.
+  // failure, the reason and how to try again; with nothing to show, the home screen.
   private render(): void {
     const current = mode.get()
     const heard = question.get()
@@ -139,6 +186,7 @@ export class GlassesScene extends UIScene {
     let main = answer.get()
     let hint = ''
     let dim = false
+    let home = false
     if (current === 'starting') {
       main = 'Starting the mic...'
       dim = true
@@ -153,24 +201,27 @@ export class GlassesScene extends UIScene {
       main = failed
       hint = 'Press Ask to try again.'
     } else if (current === 'idle' && !main) {
-      main = handsFree ? 'Say a button, or just ask.' : 'Press the crown and speak.'
-      // read from the top, unlike an answer that streams in
-      this.follow.set(false)
+      home = true
+      this.fillHome(handsFree)
     } else if (current === 'idle' && voiceRefused.get()) {
       hint = 'No voice: the phone may be locked.'
     }
+    this.place(home)
     this.shown.set(main)
     this.shownColor.set(dim ? colors.dim : colors.text)
     this.shownSize.set(main.length <= LARGE_UP_TO ? LARGE : SMALL)
     this.hint.set(hint)
     const asked = heard && answer.get() && ['answering', 'idle'].includes(current) ? `You: ${heard}` : ''
     const menu = menuOn.get() ? menuHeard.get() || 'Listening' : ''
-    this.header.set(menu || (failed ? "Didn't work" : asked || status.get()))
+    // the home screen shows a finished timer itself
+    this.header.set((home ? '' : alarm.get()) || menu || (failed ? "Didn't work" : asked || status.get()))
     this.dotWidth.set(menuOn.get() || ['listening', 'thinking', 'answering'].includes(current) ? dotSize : 0)
   }
 
   private actionsFor(current: string): Action[] {
     const more: Action[] = this.overflow ? [{ label: this.atEnd ? 'Top' : 'More', say: /^(next|go on|next page)$/, run: () => this.turnPage() }] : []
+    // it leaves the last of the three places to More or New
+    const finished: Action[] = alarm.get() ? [{ label: 'OK', say: /^(okay|stop|dismiss)$/, run: dismissAlarm }] : []
     switch (current) {
       case 'starting':
         return [{ label: 'Cancel', run: cancel }]
@@ -181,6 +232,7 @@ export class GlassesScene extends UIScene {
         return [{ label: 'Stop', run: cancel }, ...more]
       default:
         return [
+          ...finished,
           { label: 'Ask', say: /^ask (a )?question$/, run: press },
           ...more,
           ...(hasHistory.get() ? [{ label: 'New', say: /^(new chat|start over)$/, run: () => this.startOver() }] : []),
@@ -255,11 +307,28 @@ export class GlassesScene extends UIScene {
       .onClick(() => this.tap(i))
   }
 
+  private home(): UI {
+    return Row({ align: 'start', justify: 'start' }, [
+      Column({}, [
+        Text({ str: this.clock, maxLines: 1 }).style({ width: homeClockWidth, fontSize: 34, textColor: colors.text }),
+        Text({ str: this.date, maxLines: 1 }).style({ width: homeClockWidth, fontSize: 17, textColor: colors.text }),
+        Space(4),
+        Text({ str: weather, maxLines: 2 }).style({ width: homeClockWidth, fontSize: 16, textColor: colors.dim }),
+      ]).style({ width: homeClockWidth }),
+      Space(homeGap),
+      Column({}, [
+        Text({ str: this.homeTitle, maxLines: 2 }).style({ width: Dimension.percent(1), fontSize: 24, textColor: colors.text }),
+        Space(4),
+        Text({ str: this.homeRest, maxLines: 3 }).style({ width: Dimension.percent(1), fontSize: 17, textColor: colors.dim }),
+      ]).style({ width: this.homeWidth }),
+    ]).style({ width: Dimension.percent(1), height: this.homeHeight, opacity: this.homeLight })
+  }
+
   protected override buildContent(): UI {
     return Column({}, [
       Row({ align: 'center', justify: 'between' }, [
         Row({ align: 'center', justify: 'start' }, [this.slot(0), Space(6), this.slot(1), Space(6), this.slot(2)]),
-        Text({ str: this.clock, maxLines: 1 }).style({ fontSize: 16, textColor: colors.dim }),
+        Text({ str: this.topClock, maxLines: 1 }).style({ fontSize: 16, textColor: colors.dim }),
       ]).style({ width: Dimension.percent(1), height: actionsHeight }),
       Space(4),
       Row({ align: 'center', justify: 'between' }, [
@@ -273,6 +342,7 @@ export class GlassesScene extends UIScene {
         Text({ str: this.page, maxLines: 1 }).style({ fontSize: 15, textColor: colors.dim }),
       ]).style({ width: Dimension.percent(1), height: statusHeight }),
       Space(4),
+      this.home(),
       Scroll({ axis: 'vertical', stickToEnd: this.follow, controller: this.scroller }, [
         Column({}, [
           Text({ str: this.shown }).style({ width: Dimension.percent(1), fontSize: this.shownSize, textColor: this.shownColor }),

@@ -2,7 +2,7 @@ import { logger, speechRecognition, state } from 'rapp'
 import { ChatError, streamChat, type ChatMessage, type ChatStream } from './chat'
 import { limit } from './limit'
 import { currentSettings, loadSettings, validateSettings } from './settings'
-import { initSpeech, quiet, startVoice, stopSpeaking } from './speech'
+import { initSpeech, quiet, startVoice, stopSpeaking, type Voice } from './speech'
 
 type Phase = 'idle' | 'starting' | 'listening' | 'thinking' | 'answering'
 
@@ -30,6 +30,8 @@ export const mode = state('idle')
 export const hasHistory = state(false)
 export const question = state('')
 export const answer = state('')
+// an answer that is there all at once is read from its start; the others follow their words
+export const fromTop = state(false)
 // why the last question failed
 export const problem = state('')
 
@@ -46,6 +48,8 @@ let dropped = 0
 let busyUntil = 0
 // goes up with every question and every Stop, so a step that was still waiting knows it is over
 let turn = 0
+// answers what needs no model: a text, '' for the home screen, or undefined to ask the model
+let command: (text: string) => string | undefined = () => undefined
 // a session that failed before its start had answered
 const early = new Map<string, { code: string; message: string }>()
 const segments = new Map<string, { revision: number; text: string }>()
@@ -55,6 +59,10 @@ const SPEECH_DOWN = "RayNeo's speech recognition is not answering. Check the pho
 const MIC_NOT_YET = new Set(['BUSY', 'UNAVAILABLE', 'ASR_FAILED', 'SOURCE_UNAVAILABLE', 'TIMEOUT'])
 // counts only when it is all that was said
 const NEW_CHAT = /^((start a )?new chat|start over)$/i
+
+export function setCommand(run: typeof command): void {
+  command = run
+}
 
 export async function initAssistant(): Promise<void> {
   await loadSettings()
@@ -154,7 +162,7 @@ export function cancel(): void {
 // Takes an old answer off the lens. A question soon after still follows on from it.
 export function leaveAnswer(): void {
   if (phase !== 'idle') return
-  leftAt = Date.now()
+  if (hasHistory.get()) leftAt = Date.now()
   hasHistory.set(false)
   question.set('')
   answer.set('')
@@ -180,6 +188,7 @@ async function startListening(): Promise<void> {
   if (problem) return fail(`Set up in phone app: ${problem}`)
   stopSpeaking()
   turn++
+  fromTop.set(false)
   setPhase('starting', 'Starting mic')
   busyUntil = Date.now() + BUSY_WAIT_MS
   dropped = 0
@@ -272,13 +281,33 @@ export function submit(text: string): void {
   const problem = validateSettings(currentSettings())
   if (problem) return fail(`Set up in phone app: ${problem}`)
   turn++
+  fromTop.set(false)
   handle(text).catch(fail)
 }
 
 async function handle(text: string): Promise<void> {
   if (NEW_CHAT.test(text.replace(/[.,!?]/g, '').trim())) return clearConversation()
   question.set(text)
-  await ask(text)
+  const reply = command(text)
+  if (reply === undefined) return ask(text)
+  // hands-free opens the mic again when an answer is complete
+  answer.set('')
+  setPhase('thinking', 'Ready')
+  fromTop.set(true)
+  answer.set(reply)
+  setPhase('idle', 'Ready')
+  if (!reply) return leaveAnswer()
+  if (!currentSettings().speakAnswers) return
+  const voice = startVoice()
+  voice.add(reply)
+  endVoice(voice)
+}
+
+function endVoice(voice: Voice): void {
+  voice.end().catch(e => {
+    logger.warn(`voice failed: ${messageOf(e)}`)
+    if (phase === 'idle') status.set(`No voice: ${messageOf(e)}`)
+  })
 }
 
 function finishWithin(id: string, ms: number): Promise<string> {
@@ -319,10 +348,7 @@ async function ask(text: string): Promise<void> {
     history = [...asked, { role: 'assistant', content: reply }]
     hasHistory.set(true)
     setPhase('idle', 'Ready')
-    voice?.end().catch(e => {
-      logger.warn(`voice failed: ${messageOf(e)}`)
-      if (phase === 'idle') status.set(`No voice: ${messageOf(e)}`)
-    })
+    if (voice) endVoice(voice)
   } catch (e) {
     if (mine !== turn) return
     stopSpeaking()

@@ -14,6 +14,8 @@ export type Settings = {
   voice: string
   // the mic opens by itself, buttons answer to their names, and a pause sends the question
   handsFree: boolean
+  // on the home screen, for where the phone is
+  weather: boolean
 }
 
 const STORAGE_KEY = 'settings'
@@ -31,6 +33,7 @@ export const defaultSettings: Settings = {
   voiceModel: 'tts-1',
   voice: 'alloy',
   handsFree: true,
+  weather: true,
 }
 
 let current: Settings = { ...defaultSettings }

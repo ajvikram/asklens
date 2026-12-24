@@ -11,6 +11,8 @@ export const phone = {
   locked: false,
   playMs: 1500,
   saved: {},
+  // {latitude, longitude}; without one the phone refuses to tell
+  place: undefined,
   // sessions opened, clips played, and errors logged
   sessions: 0,
   played: 0,
@@ -96,6 +98,15 @@ export function say(text) {
   phone.mic.text = text
   speechRecognition.onResult.fire({ sessionId: phone.mic.sessionId, segmentId: 1, revision: Date.now(), text })
   return true
+}
+
+export const location = {
+  phone: {
+    async getCurrentPosition() {
+      if (!phone.place) throw { code: 'PERMISSION_DENIED' }
+      return phone.place
+    },
+  },
 }
 
 export const audioPlayback = {
