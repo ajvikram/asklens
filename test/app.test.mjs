@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { startApp, startServer, until, wait } from './harness.mjs'
+import { skip, startApp, startServer, until, wait } from './harness.mjs'
 
 const idle = app => app.assistant.mode.get() === 'idle'
 
@@ -206,6 +206,57 @@ test('words spoken while the mic still opens are sent', async () => {
   app.say('What time is it?')
   await until('the question', () => server.asked.length === 1)
   assert.equal(server.asked[0].messages.at(-1).content, 'What time is it?')
+})
+
+test('an answer nobody uses gives way to the start screen, and a question soon after follows on', async () => {
+  const server = await startServer()
+  const app = await startApp(server.url)
+  await askByVoice(app, 'Who are you?')
+  await wait(50)
+  assert.equal(app.assistant.answer.get(), 'Hello there.')
+  await wait(25)
+  assert.equal(app.assistant.answer.get(), '')
+  assert.deepEqual(app.buttons(), ['Ask'])
+  assert.equal(app.lens.header.get(), 'Ready')
+  assert.ok(!app.phone.mic, 'the mic stays closed')
+  app.assistant.submit('And then?')
+  await until('the follow-up', () => app.assistant.hasHistory.get())
+  assert.equal(server.asked[1].messages.filter(m => m.role !== 'system').length, 3)
+  skip(70)
+  await until('the start screen', () => !app.assistant.hasHistory.get(), 10)
+  skip(601)
+  app.assistant.submit('Something else')
+  await until('the new answer', () => app.assistant.hasHistory.get())
+  assert.equal(server.asked[2].messages.filter(m => m.role !== 'system').length, 1)
+})
+
+test('turning the crown or a long text keeps an answer on the lens, and an error leaves too', async () => {
+  let reply = () => ['Hello there.']
+  const server = await startServer({ reply: () => reply() })
+  const app = await startApp(server.url, { handsFree: false })
+  app.assistant.submit('Short?')
+  await until('the answer', () => app.assistant.hasHistory.get())
+  skip(50)
+  app.lens.onInputEvent(new app.KeyEvent(39))
+  skip(50)
+  await wait(6)
+  assert.equal(app.assistant.answer.get(), 'Hello there.')
+  reply = () => ['word '.repeat(300)]
+  app.assistant.submit('Long?')
+  await until('the long answer', () => app.assistant.mode.get() === 'idle')
+  skip(120)
+  await wait(6)
+  assert.ok(app.assistant.answer.get())
+  skip(30)
+  await wait(6)
+  assert.equal(app.assistant.answer.get(), '')
+  reply = () => ({ status: 500, body: 'broken' })
+  app.assistant.submit('Error?')
+  await until('the error', () => app.assistant.problem.get())
+  skip(65)
+  await wait(6)
+  assert.equal(app.assistant.problem.get(), '')
+  assert.equal(app.lens.header.get(), 'Ready')
 })
 
 test('settings refuse hosts the build cannot reach, and a new build drops the old address', async () => {

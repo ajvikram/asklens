@@ -2,10 +2,10 @@ import {
   Button, Column, Dimension, KeyEvent, Row, Scroll, Space, Text, UIScene, scrollController, state,
   type InputEvent, type Size, type UI,
 } from 'rapp'
-import { answer, cancel, clearConversation, hasHistory, mode, press, problem, question, status } from './assistant'
+import { answer, cancel, clearConversation, hasHistory, leaveAnswer, mode, press, problem, question, status } from './assistant'
 import { menuHeard, menuOn, openMenu, setButtons } from './handsFree'
 import { currentSettings } from './settings'
-import { voiceRefused } from './speech'
+import { speaking, voiceRefused } from './speech'
 
 // Black is see-through on the lens, so brightness alone says what matters most.
 const colors = { text: 0xffffff, dim: 0xa6a6a6, focus: 0x5c5c5c, button: 0x1e1e1e, off: 0x000000 }
@@ -31,6 +31,11 @@ const PRESS_GAP_MS = 400
 const PAGE_OVERLAP = 24
 const CROWN_PRESS = 13
 const CLOCK_MS = 15_000
+// An answer or error that nobody uses gives way to the start screen after a minute, and a little more
+// for each letter to read.
+const LEAVE_AFTER_MS = 60_000
+const LETTER_MS = 60
+const LEAVE_CHECK_MS = 5000
 
 // say: other words than the label that press the button
 type Action = { label: string; say?: RegExp; run: () => void }
@@ -70,6 +75,7 @@ export class GlassesScene extends UIScene {
   private atEnd = true
   private viewport = 0
   private lastPress = 0
+  private usedAt = Date.now()
 
   protected override onCreate(): void {
     this.setFocusWrapEnabled(true)
@@ -90,6 +96,9 @@ export class GlassesScene extends UIScene {
       this.refresh()
     })
     setInterval(() => this.clock.set(clockText()), CLOCK_MS)
+    for (const part of [mode, answer, question, menuHeard]) part.subscribe(() => this.used())
+    speaking.subscribe(() => this.used())
+    setInterval(() => this.leaveOld(), LEAVE_CHECK_MS)
     this.render()
     this.refresh()
   }
@@ -102,7 +111,18 @@ export class GlassesScene extends UIScene {
 
   // Keys the buttons did not use: a press with no button chosen presses the first one.
   protected override onInputEvent(event: InputEvent): void {
-    if (event instanceof KeyEvent && !event.repeat && event.code === CROWN_PRESS) this.tap(0)
+    if (!(event instanceof KeyEvent) || event.repeat) return
+    this.used()
+    if (event.code === CROWN_PRESS) this.tap(0)
+  }
+
+  private used(): void {
+    this.usedAt = Date.now()
+  }
+
+  private leaveOld(): void {
+    if (mode.get() !== 'idle' || speaking.get() || !(answer.get() || problem.get() || hasHistory.get())) return
+    if (Date.now() - this.usedAt > LEAVE_AFTER_MS + answer.get().length * LETTER_MS) leaveAnswer()
   }
 
   private mainHeight(): number {
@@ -193,6 +213,7 @@ export class GlassesScene extends UIScene {
     const now = Date.now()
     if (now - this.lastPress < PRESS_GAP_MS) return
     this.lastPress = now
+    this.used()
     this.actions[slot]?.run()
   }
 

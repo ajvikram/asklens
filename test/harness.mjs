@@ -9,6 +9,7 @@ const { setTimeout: later, setInterval: every } = globalThis
 const { now } = Date
 const startedAt = now()
 let started = 0
+let skipped = 0
 
 const here = path => fileURLToPath(new URL(path, import.meta.url))
 export const built = { baseUrl: 'https://llm.example.com/v1', model: 'demo', hosts: ['llm.example.com'] }
@@ -16,10 +17,15 @@ export const built = { baseUrl: 'https://llm.example.com/v1', model: 'demo', hos
 function speedUp() {
   globalThis.setTimeout = (f, ms = 0, ...args) => later(f, ms / SPEED, ...args)
   globalThis.setInterval = (f, ms, ...args) => every(f, ms / SPEED, ...args)
-  Date.now = () => startedAt + (now() - startedAt) * SPEED
+  Date.now = () => startedAt + (now() - startedAt) * SPEED + skipped
 }
 
 export const wait = seconds => new Promise(resolve => later(resolve, (seconds * 1000) / SPEED))
+
+// Moves the clock on without the wait; timers that already run do not notice.
+export function skip(seconds) {
+  skipped += seconds * 1000
+}
 
 export async function until(what, check, seconds = 60) {
   for (let i = 0; i < seconds * 10; i++) {

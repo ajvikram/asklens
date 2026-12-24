@@ -1,6 +1,6 @@
 {
   "name": "asklens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ask any OpenAI-compatible LLM, local or cloud, from RayNeo iO glasses",
   "license": "MIT",
   "private": true,

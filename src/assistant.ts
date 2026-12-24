@@ -21,6 +21,8 @@ const MAX_DROPPED = 3
 const PRESS_GAP_MS = 400
 // Hands-free sends the question after a pause this long.
 const PAUSE_MS = 2000
+// This long after an answer left the lens by itself, a question still belongs to that conversation.
+const FOLLOW_UP_MS = 10 * 60_000
 
 export const status = state('Ready')
 // the Phase, for screens that offer different buttons at each step
@@ -33,6 +35,8 @@ export const problem = state('')
 
 let phase: Phase = 'idle'
 let history: ChatMessage[] = []
+// when the lens went back to the start screen by itself
+let leftAt = 0
 let sessionId: string | undefined
 let endedId: string | undefined
 let lastPress = 0
@@ -145,6 +149,17 @@ export function cancel(): void {
   turn++
   dropSession()
   setPhase('idle', 'Stopped')
+}
+
+// Takes an old answer off the lens. A question soon after still follows on from it.
+export function leaveAnswer(): void {
+  if (phase !== 'idle') return
+  leftAt = Date.now()
+  hasHistory.set(false)
+  question.set('')
+  answer.set('')
+  problem.set('')
+  status.set('Ready')
 }
 
 export function clearConversation(): void {
@@ -287,6 +302,7 @@ async function ask(text: string): Promise<void> {
   await quiet()
   if (mine !== turn) return
   const settings = currentSettings()
+  if (!hasHistory.get() && Date.now() - leftAt > FOLLOW_UP_MS) history = []
   const asked: ChatMessage[] = [...history, { role: 'user' as const, content: text }].slice(-HISTORY_LIMIT)
   const messages: ChatMessage[] = settings.systemPrompt ? [{ role: 'system', content: settings.systemPrompt }, ...asked] : asked
   const voice = settings.speakAnswers ? startVoice() : undefined

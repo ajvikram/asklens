@@ -12,6 +12,8 @@ OpenAI-compatible `/v1/chat/completions` works.
   "stop" to end an answer. It closes by itself after about 20 seconds.
 - **Or the crown.** Turn it to a button, press to choose.
 - **Follow-up questions.** The last eight messages go along with each question. **New** starts over.
+- **Back to the start.** An answer nobody uses leaves the lens after a minute, or later if it is long. A
+  question within ten minutes still follows on from it.
 - **Reasoning models.** Their thinking stays off the lens.
 - **Spoken answers**, if your server has `/v1/audio/speech`. They play on the phone's speaker.
 
@@ -23,8 +25,38 @@ trimmed build itself has been tested with a simulated phone and a real vLLM serv
 
 ## Install
 
-You need Node 22.18+ or 24.11+, the RayNeo app with **Developer mode** on (profile icon, near the bottom),
-and a server address that starts with `https://`.
+You need the RayNeo app with **Developer mode** on (profile icon, near the bottom).
+
+### Ready-made, for cloud providers
+
+1. Get `asklens-cloud.rpk` from the [latest release](https://github.com/ajvikram/asklens/releases/latest)
+   and put it on the phone.
+2. In the RayNeo app, open **Run and debug**, then **Import RPK**. If AskLens does not show on the glasses,
+   press **Add** next to it.
+3. Open AskLens on the phone. Under **Settings**, type your **API key**, change the endpoint and model if
+   you like, and press **Save**.
+
+It starts with OpenRouter and its `openrouter/auto` model. It can also reach these:
+
+| Provider | Endpoint |
+|---|---|
+| OpenRouter | `https://openrouter.ai/api/v1` |
+| OpenAI | `https://api.openai.com/v1` |
+| Anthropic | `https://api.anthropic.com/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Groq | `https://api.groq.com/openai/v1` |
+| Mistral | `https://api.mistral.ai/v1` |
+| DeepSeek | `https://api.deepseek.com/v1` |
+| xAI | `https://api.x.ai/v1` |
+| Together | `https://api.together.xyz/v1` |
+| Cerebras | `https://api.cerebras.ai/v1` |
+
+RayNeo only lets an app reach servers that were named when it was built. So for a model at home, or another
+provider, build your own.
+
+### Your own build, for any server
+
+This needs Node 22.18+ or 24.11+ and a server address that starts with `https://`.
 
 ```bash
 npm install
@@ -32,16 +64,14 @@ npm run setup
 npm run build
 ```
 
-`setup` asks for the address and the model, tries them, and writes them into the app. RayNeo only lets an
-app reach servers that were named when it was built, so another address needs `setup` and `build` again.
-
-Then put `asklens.rpk` on the phone, for example with AirDrop to Files. In the RayNeo app, open **Run and
-debug**, then **Import RPK**. If AskLens does not show on the glasses, press **Add** next to it.
+`setup` asks for the address and the model, tries them, and writes them into the app. Another address needs
+`setup` and `build` again. Then put `asklens.rpk` on the phone, for example with AirDrop to Files, and
+import it as above.
 
 If your server needs a key, type it in the app on the phone: **Settings**, **API key**, **Save**. Keys are
 never part of the build. **Test** in Settings lists the server's models.
 
-## A cloud provider
+## A build for one cloud provider
 
 Give `setup` its OpenAI-compatible address, such as `https://api.openai.com/v1` or
 `https://openrouter.ai/api/v1`, and the name of a model. To let `setup` try it, set the key first:
@@ -107,6 +137,8 @@ npm test        # the real app with a simulated phone and server
 SEEDS=30 npm test                                       # more random use
 node test/live.mjs http://127.0.0.1:8000 my-model       # a real server
 ```
+
+A build can hold up to 16 servers: add `--also api.groq.com` to `setup` for each further one.
 
 `src/assistant.ts` runs a question from mic to answer, `src/handsFree.ts` the open mic, `src/chat.ts` the
 LLM request, and `src/GlassesScene.ts` draws the lens.
