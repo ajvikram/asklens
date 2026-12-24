@@ -23,7 +23,8 @@ It is an rApp: it runs inside the official RayNeo app and uses RayNeo's SDK. Thi
 endorsed by RayNeo.
 
 **Status:** early. AskLens is a trimmed version of an app I built and tested on real RayNeo iO glasses. The
-trimmed build itself has been tested with a simulated phone and a real vLLM server. Reports are welcome.
+home screen of this build has been tried on them too; its answers have been tested with a simulated phone and a
+real vLLM server. Reports are welcome.
 
 ## What you can say
 
