@@ -1,0 +1,16 @@
+{
+  "package": "dev.asklens.glasses",
+  "version": "0.1.0+1",
+  "name": "@string/app_name",
+  "lang": "system",
+  "icon": "res/app_icon.svg",
+  "permissions": [
+    "microphone",
+    "network"
+  ],
+  "scenes": {
+    "glasses": "always",
+    "phone": "always"
+  },
+  "networkHosts": []
+}

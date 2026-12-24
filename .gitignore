@@ -1,0 +1,8 @@
+node_modules/
+build/
+.rapp/
+.DS_Store
+*.rpk
+# written by npm run setup: they hold your server's address
+manifest.json
+src/local.ts

@@ -1,0 +1,91 @@
+import { build } from 'esbuild'
+import { createServer } from 'node:http'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+// The app waits for pauses in speech, so its clock runs faster in the tests.
+const SPEED = 10
+const { setTimeout: later, setInterval: every } = globalThis
+const { now } = Date
+const startedAt = now()
+let started = 0
+
+const here = path => fileURLToPath(new URL(path, import.meta.url))
+export const built = { baseUrl: 'https://llm.example.com/v1', model: 'demo', hosts: ['llm.example.com'] }
+
+function speedUp() {
+  globalThis.setTimeout = (f, ms = 0, ...args) => later(f, ms / SPEED, ...args)
+  globalThis.setInterval = (f, ms, ...args) => every(f, ms / SPEED, ...args)
+  Date.now = () => startedAt + (now() - startedAt) * SPEED
+}
+
+export const wait = seconds => new Promise(resolve => later(resolve, (seconds * 1000) / SPEED))
+
+export async function until(what, check, seconds = 60) {
+  for (let i = 0; i < seconds * 10; i++) {
+    if (check()) return
+    await wait(0.1)
+  }
+  throw new Error(`never happened: ${what}`)
+}
+
+// The app as it runs on the phone, with its own state, connected to a server.
+export async function startApp(server, saved = {}) {
+  const local = here('../build/test/local.ts')
+  const outfile = here(`../build/test/app-${process.pid}-${++started}.mjs`)
+  await mkdir(here('../build/test'), { recursive: true })
+  await writeFile(local, `export const built = ${JSON.stringify(built)}\n`)
+  await build({
+    entryPoints: [here('app.entry.ts')], outfile, bundle: true, format: 'esm', platform: 'node', logLevel: 'error',
+    alias: { rapp: here('phone.mjs') },
+    // the tests need no setup, and must not use the address of a real one
+    plugins: [{ name: 'local', setup: b => b.onResolve({ filter: /^\.\/local$/ }, () => ({ path: local })) }],
+    banner: { js: 'const fetch = (url, options) => globalThis.fetch(String(url).replace(/^https:\\/\\/llm\\.example\\.com/, phone.server), options);' },
+  })
+  speedUp()
+  const app = await import(pathToFileURL(outfile))
+  app.phone.server = server
+  app.phone.saved = { settings: saved }
+  await app.assistant.initAssistant()
+  const lens = new app.GlassesScene()
+  lens.onCreate()
+  app.initHandsFree()
+  return {
+    ...app,
+    lens,
+    buttons: () => lens.actions.map(({ label }) => label),
+    press: label => {
+      const slot = lens.actions.findIndex(action => action.label === label)
+      if (slot < 0) throw new Error(`no ${label} among ${lens.actions.map(a => a.label)}`)
+      lens.tap(slot)
+    },
+  }
+}
+
+const wav = Buffer.alloc(3200)
+wav.writeUInt32LE(32_000, 28)
+
+// An OpenAI-compatible server. reply gets the request body and returns the pieces of the answer, or
+// {status, body}. speech: false gives no voice.
+export async function startServer({ reply = () => ['Hello ', 'there.'], speech = true } = {}) {
+  const asked = []
+  const server = createServer(async (req, res) => {
+    let text = ''
+    for await (const part of req) text += part
+    const body = text && JSON.parse(text)
+    if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'demo' }] }))
+    if (req.url === '/v1/audio/speech' && speech) return res.end(wav)
+    if (req.url !== '/v1/chat/completions') return res.writeHead(404).end()
+    asked.push({ ...body, headers: req.headers })
+    const answer = reply(body)
+    if (!Array.isArray(answer)) return res.writeHead(answer.status).end(answer.body)
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    for (const content of answer) {
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
+      await wait(0.3)
+    }
+    res.end('data: [DONE]\n\n')
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  return { url: `http://127.0.0.1:${server.address().port}`, port: server.address().port, asked, close: () => server.close() }
+}

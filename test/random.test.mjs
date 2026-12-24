@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import { startApp, startServer, until, wait } from './harness.mjs'
+
+// Presses and says things at random while the phone, the network and the server misbehave. Whatever
+// happened, a plain question must work once they behave again.
+const SEEDS = Number(process.env.SEEDS ?? 6)
+const STEPS = 60
+const WORDS = ['ask', 'stop', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send']
+
+function dice(seed) {
+  return () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  }
+}
+
+describe('random use', { concurrency: SEEDS }, () => {
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    test(`seed ${seed}`, async () => {
+      const random = dice(seed)
+      const pick = list => list[Math.floor(random() * list.length)]
+      let broken = false
+      const server = await startServer({ reply: () => broken ? { status: 500, body: 'broken' } : pick([['Paris.'], ['It is Paris. ', 'It lies on the Seine. ', 'It is large.']]) })
+      const app = await startApp(server.url, { speakAnswers: random() < 0.5 })
+      for (let step = 0; step < STEPS; step++) {
+        const roll = random()
+        if (roll < 0.4) app.lens.tap(Math.floor(random() * Math.max(1, app.buttons().length)))
+        else if (roll < 0.8) app.say(pick(WORDS))
+        else if (roll < 0.85) app.phone.silent = !app.phone.silent
+        else if (roll < 0.9) app.phone.locked = !app.phone.locked
+        else if (roll < 0.95) broken = !broken
+        else app.phone.server = app.phone.server === server.url ? 'http://127.0.0.1:1' : server.url
+        await wait(random() * random() * 5)
+      }
+      broken = app.phone.silent = app.phone.locked = false
+      app.phone.server = server.url
+      await wait(60)
+      assert.equal(app.assistant.mode.get(), 'idle')
+      assert.equal(app.phone.mic, undefined, 'the mic is closed')
+      assert.equal(app.speaking.get(), false)
+      app.press('Ask')
+      await until('listening', () => app.assistant.mode.get() === 'listening')
+      app.say(`Last question ${seed}`)
+      await until('the last question', () => server.asked.at(-1)?.messages.at(-1).content === `Last question ${seed}`)
+      await until('its answer', () => app.assistant.mode.get() === 'idle' && app.assistant.answer.get())
+    })
+  }
+})

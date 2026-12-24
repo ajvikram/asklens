@@ -1,0 +1,8 @@
+export { phone, say, KeyEvent } from 'rapp'
+export * as assistant from '../src/assistant'
+export { withoutThinking } from '../src/chat'
+export { closeMenu, initHandsFree, menuOn } from '../src/handsFree'
+export { GlassesScene } from '../src/GlassesScene'
+export { PhoneScene } from '../src/PhoneScene'
+export * as settings from '../src/settings'
+export { speaking } from '../src/speech'
