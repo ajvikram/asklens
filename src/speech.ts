@@ -7,8 +7,8 @@ import { apiUrl, authHeaders, currentSettings } from './settings'
 
 // one is written while the other plays
 const FILES = ['answer-0.wav', 'answer-1.wav']
-// where a WAV file keeps its bytes per second
-const WAV_RATE_AT = 28
+// for a sound file that does not say how many bytes make a second
+const USUAL_RATE = 48_000
 // the phone sometimes refuses the first try
 const PLAY_RETRY_MS = 800
 // long enough that the next piece is ready before this one has been said
@@ -150,6 +150,21 @@ async function download(input: string): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer())
 }
 
+// Some servers put filler before the format of their WAV files, so the format is looked for.
+function secondsOf(audio: Uint8Array): number {
+  const view = new DataView(audio.buffer, audio.byteOffset, audio.byteLength)
+  let rate = 0
+  // after RIFF, the file's size and WAVE come the parts, each a name of 4 bytes and a size
+  for (let at = 12; at + 8 <= audio.byteLength;) {
+    const name = String.fromCharCode(...audio.subarray(at, at + 4))
+    const size = view.getUint32(at + 4, true)
+    if (name === 'fmt ' && at + 20 <= audio.byteLength) rate = view.getUint32(at + 16, true)
+    if (name === 'data') return Math.min(size, audio.byteLength - at - 8) / (rate || USUAL_RATE)
+    at += 8 + size + (size % 2)
+  }
+  return audio.byteLength / (rate || USUAL_RATE)
+}
+
 // Resolves when the clip has been played, or was stopped.
 async function playClip(audio: Uint8Array, file: string, mine: number): Promise<void> {
   await files.promises.writeFile(file, audio)
@@ -169,6 +184,6 @@ async function playClip(audio: Uint8Array, file: string, mine: number): Promise<
   }
   playing = started.requestId
   // in case the player never says that it ended
-  const seconds = audio.byteLength / new DataView(audio.buffer, audio.byteOffset).getUint32(WAV_RATE_AT, true)
+  const seconds = secondsOf(audio)
   await Promise.race([over, new Promise<void>(resolve => setTimeout(resolve, (seconds + 2) * 1000))])
 }

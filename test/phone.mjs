@@ -16,6 +16,9 @@ export const phone = {
   // sessions opened, clips played, and errors logged
   sessions: 0,
   played: 0,
+  playing: undefined,
+  // clips that another one ended
+  cutShort: 0,
   log: [],
 }
 
@@ -114,10 +117,17 @@ export const audioPlayback = {
   async playFile() {
     if (phone.locked) throw { code: 'UNSUPPORTED' }
     const requestId = `p${++phone.played}`
-    setTimeout(() => audioPlayback.onState.fire({ requestId, state: 'completed' }), phone.playMs)
+    if (phone.playing) phone.cutShort++
+    phone.playing = requestId
+    setTimeout(() => {
+      if (phone.playing === requestId) phone.playing = undefined
+      audioPlayback.onState.fire({ requestId, state: 'completed' })
+    }, phone.playMs)
     return { requestId }
   },
-  async stop() {},
+  async stop() {
+    phone.playing = undefined
+  },
 }
 
 const toServer = url => phone.server + new URL(url).pathname

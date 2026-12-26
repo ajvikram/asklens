@@ -71,12 +71,26 @@ export async function startApp(server, saved = {}, { place, stored = {} } = {}) 
   }
 }
 
-const wav = Buffer.alloc(3200)
-wav.writeUInt32LE(32_000, 28)
+// A silent WAV file at 32,000 bytes a second, with filler before the format as macOS writes it.
+export function wavFile(seconds, filler = 0) {
+  const part = (name, body) => {
+    const head = Buffer.alloc(8, name)
+    head.writeUInt32LE(body.length, 4)
+    return Buffer.concat([head, body])
+  }
+  const format = Buffer.alloc(16)
+  format.writeUInt16LE(1, 0)
+  format.writeUInt16LE(1, 2)
+  format.writeUInt32LE(16_000, 4)
+  format.writeUInt32LE(32_000, 8)
+  format.writeUInt16LE(2, 12)
+  format.writeUInt16LE(16, 14)
+  return part('RIFF', Buffer.concat([Buffer.from('WAVE'), ...(filler ? [part('JUNK', Buffer.alloc(filler))] : []), part('fmt ', format), part('data', Buffer.alloc(seconds * 32_000))]))
+}
 
 // An OpenAI-compatible server. reply gets the request body and returns the pieces of the answer, or
 // {status, body}; a null piece cuts the connection there. speech: false gives no voice.
-export async function startServer({ reply = () => ['Hello ', 'there.'], speech = true } = {}) {
+export async function startServer({ reply = () => ['Hello ', 'there.'], speech = true, wav = wavFile(0.1) } = {}) {
   const asked = []
   const forecasts = []
   const server = createServer(async (req, res) => {

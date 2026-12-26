@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { skip, startApp, startServer, until, wait } from './harness.mjs'
+import { skip, startApp, startServer, until, wait, wavFile } from './harness.mjs'
 
 const idle = app => app.assistant.mode.get() === 'idle'
 
@@ -143,6 +143,17 @@ test('the mic opens again after a long spoken answer', async () => {
   await until('the end of the voice', () => !app.speaking.get())
   assert.equal(app.phone.played, 2)
   await until('an open mic', () => app.menuOn.get() && app.phone.mic, 5)
+})
+
+test('a sound file with filler before its format is played to its end', async () => {
+  const server = await startServer({ reply: () => ['It is 60 degrees outside right now. ', 'The wind is calm.'], wav: wavFile(3, 28) })
+  const app = await startApp(server.url, { speakAnswers: true })
+  app.phone.playMs = 3000
+  await askByVoice(app, 'How is the weather?')
+  await until('the end of the voice', () => !app.speaking.get())
+  assert.equal(app.phone.played, 2)
+  assert.equal(app.phone.cutShort, 0)
+  assert.equal(app.phone.playing, undefined)
 })
 
 test('a server without a voice still answers in text', async () => {
