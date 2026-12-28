@@ -11,8 +11,9 @@ OpenAI-compatible `/v1/chat/completions` works.
 - **A home screen.** Clock, date, weather, your timers and your to-do list.
 - **Timers and a list by voice**, without the model: see [What you can say](#what-you-can-say).
 - **Hands-free.** The mic opens when the app starts and after each answer. Ask, pause, and it sends. Say
-  "stop" or press **Stop** to end an answer, its voice or the listening. The mic closes by itself after about
-  20 seconds.
+  "stop" or press **Stop** to end an answer or its voice. The mic closes by itself after about 20 seconds.
+- **Mute**, while the mic is open, closes it and keeps it closed until **Unmute**. **Ask** still works, for one
+  question at a time.
 - **Or the crown.** Turn it to a button, press to choose.
 - **Follow-up questions.** The last eight messages go along with each question. **New** starts over.
 - **Back to the home screen.** An answer nobody uses leaves the lens after a minute, or later if it is long. A
@@ -25,6 +26,7 @@ endorsed by RayNeo.
 
 **Status:** early. AskLens is a trimmed version of an app I built and tested on real RayNeo iO glasses. This
 trimmed version has been tried on them with Google Gemini, and with a simulated phone and a real vLLM server.
+Mute and the way back after a lost link, new in 0.4.0, have only been tried with the simulated phone here.
 Other providers are untested. Reports are welcome.
 
 ## What you can say
@@ -37,7 +39,7 @@ Anything else goes to your model. These stay on the phone, and work in English:
 | "How much time is left?", "Cancel the timer" | |
 | "Add milk to my list", "Remove milk from my list" | "Show my list" numbers it, so "remove number 2 from my list" works too. |
 | "What's the weather?" | Today's weather for where the phone is. |
-| "Go home", "New chat", "Stop" | |
+| "Go home", "New chat", "Stop", "Mute" | |
 
 Timers need AskLens to be open: RayNeo's app gives an rApp no way to wake up later. One that ended up to an
 hour ago is shown when you open it again. The phone cannot beep while it is locked.
@@ -145,7 +147,8 @@ For the weather, it sends the phone's position, rounded to about a kilometer, to
 that, and so does refusing the location.
 
 Settings, with the API key, stay in the app's storage on the phone. With hands-free on, talk near the open mic is sent as a question;
-switch it off on the phone page if you do not want that.
+press **Mute**, or
+switch hands-free off on the phone page, if you do not want that.
 
 ## If something goes wrong
 
@@ -154,7 +157,10 @@ switch it off on the phone page if you do not want that.
 - **HTTP 403 from Ollama.** The proxy is missing, see above.
 - **No voice.** The phone plays nothing while it is locked. Many chat servers make no speech, or need another
   voice model or name.
-- **The glasses lost the phone.** The RayNeo app asks on the phone before it resumes.
+- **The glasses lost the phone.** Tap to resume in the RayNeo app on the phone. While its page there is not open,
+  AskLens also tries to come back by itself for 15 minutes, which the glasses often refuse. If the mic stays away
+  afterwards, close AskLens and open it again.
+- **The RayNeo app itself crashed.** This can happen after many questions. Closing it now and then clears it.
 
 ## Develop
 
@@ -168,8 +174,10 @@ node test/live.mjs http://127.0.0.1:8000 my-model       # a real server
 A build can reach up to 16 servers, and the weather is one of them: add `--also api.groq.com` to `setup` for each further one.
 
 `src/assistant.ts` runs a question from mic to answer, `src/handsFree.ts` the open mic, `src/chat.ts` the
-LLM request, `src/home.ts` the timers and the list, `src/weather.ts` the weather, and `src/GlassesScene.ts`
-draws the lens.
+LLM request, `src/home.ts` the timers and the list, `src/weather.ts` the weather, `src/lensLink.ts` the way back after
+a lost link, and `src/GlassesScene.ts` draws the lens.
+
+[Notes for RayNeo iO developers](docs/rayneo-notes.md) has what I learned on real glasses, for any rApp.
 
 ## Licence
 

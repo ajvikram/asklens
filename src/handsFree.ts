@@ -16,11 +16,14 @@ const MAX_FAILURES = 2
 const START_LIMIT_MS = 8000
 // said as all there is, this closes the mic; said last, it ends an answer or its voice
 const STOP = /^(please )?stop( it| now| listening| talking)?( please)?$/i
+const MUTE = /^(please )?(mute|(mute|turn off)( the)? (mic|microphone))( please)?$/i
 const ENDS_WITH_STOP = /\bstop( it| now| talking)?( please)?[.!]*$/i
 
 // true while hands-free wants the mic
 export const menuOn = state(false)
 export const menuHeard = state('')
+// after Mute the mic opens only for Ask, until Unmute or the next start of the app
+export const muted = state(false)
 
 type Chooser = { matches: (text: string) => boolean; choose: (text: string) => void }
 let buttons: Chooser = { matches: () => false, choose: () => {} }
@@ -57,7 +60,7 @@ export function initHandsFree(): void {
     if (!text || text === menuHeard.get()) return
     menuHeard.set(text)
     clearTimeout(pause)
-    pause = setTimeout(take, buttons.matches(text) || STOP.test(bare(text)) ? CHOICE_PAUSE_MS : QUESTION_PAUSE_MS)
+    pause = setTimeout(take, buttons.matches(text) || STOP.test(bare(text)) || MUTE.test(bare(text)) ? CHOICE_PAUSE_MS : QUESTION_PAUSE_MS)
   })
   speechRecognition.onState(session => {
     adopt(session.sessionId)
@@ -88,7 +91,21 @@ export function initHandsFree(): void {
 
 // Listens as soon as the spoken answer, if any, has ended.
 export function openMenu(): void {
-  due = currentSettings().handsFree
+  due = listensByItself()
+}
+
+function listensByItself(): boolean {
+  return currentSettings().handsFree && !muted.get()
+}
+
+export function mute(): void {
+  muted.set(true)
+  closeMenu()
+}
+
+export function unmute(): void {
+  muted.set(false)
+  openMenu()
 }
 
 export function closeMenu(): void {
@@ -103,7 +120,7 @@ function failed(): void {
 }
 
 function answering(): boolean {
-  return currentSettings().handsFree && (speaking.get() || ['thinking', 'answering'].includes(mode.get()))
+  return listensByItself() && (speaking.get() || ['thinking', 'answering'].includes(mode.get()))
 }
 
 function bare(text: string): string {
@@ -179,6 +196,8 @@ async function open(forStop: boolean): Promise<void> {
 function take(): void {
   const text = menuHeard.get()
   closeMenu()
-  if (buttons.matches(text)) buttons.choose(text)
+  // its button went away with the open mic
+  if (MUTE.test(bare(text))) mute()
+  else if (buttons.matches(text)) buttons.choose(text)
   else if (!STOP.test(bare(text))) submit(text)
 }

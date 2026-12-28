@@ -6,7 +6,7 @@ import { startApp, startServer, until, wait } from './harness.mjs'
 // happened, a plain question must work once they behave again.
 const SEEDS = Number(process.env.SEEDS ?? 6)
 const STEPS = 60
-const WORDS = ['ask', 'stop', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay']
+const WORDS = ['ask', 'stop', 'mute', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay']
 
 function dice(seed) {
   return () => {
@@ -32,16 +32,20 @@ describe('random use', { concurrency: SEEDS }, () => {
         else if (roll < 0.9) app.phone.locked = !app.phone.locked
         else if (roll < 0.93) broken = !broken
         else if (roll < 0.96) app.phone.flaky = app.phone.flaky ? 0 : 0.3
-        else app.phone.server = app.phone.server === server.url ? 'http://127.0.0.1:1' : server.url
+        else if (roll < 0.98) {
+          app.show('glasses', false)
+          app.phone.refusesLens = random() < 0.5
+        } else app.phone.server = app.phone.server === server.url ? 'http://127.0.0.1:1' : server.url
         await wait(random() * random() * 5)
       }
-      broken = app.phone.silent = app.phone.locked = false
+      broken = app.phone.silent = app.phone.locked = app.phone.refusesLens = false
       app.phone.flaky = 0
       app.phone.server = server.url
       await wait(60)
       assert.equal(app.assistant.mode.get(), 'idle')
       assert.equal(app.phone.mic, undefined, 'the mic is closed')
       assert.equal(app.speaking.get(), false)
+      assert.equal(app.appContext.isSceneVisible('glasses'), true)
       app.press('Ask')
       await until('listening', () => app.assistant.mode.get() === 'listening')
       app.say(`Last question ${seed}`)
