@@ -46,6 +46,8 @@ let chat: ChatStream | undefined
 let pause: ReturnType<typeof setTimeout> | undefined
 let dropped = 0
 let busyUntil = 0
+// the glasses lost the phone and came back, and the mic has not worked since
+let micInDoubt = false
 // goes up with every question and every Stop, so a step that was still waiting knows it is over
 let turn = 0
 // answers what needs no model: a text, '' for the home screen, or undefined to ask the model
@@ -54,6 +56,7 @@ let command: (text: string) => string | undefined = () => undefined
 const early = new Map<string, { code: string; message: string }>()
 const segments = new Map<string, { revision: number; text: string }>()
 
+const MIC_GONE = 'The glasses came back without their mic. Close AskLens on the phone and open it again.'
 const SPEECH_DOWN = "RayNeo's speech recognition is not answering. Check the phone's internet and try again."
 // what the phone answers while another session is still letting go of the mic
 const MIC_NOT_YET = new Set(['BUSY', 'UNAVAILABLE', 'ASR_FAILED', 'SOURCE_UNAVAILABLE', 'TIMEOUT'])
@@ -159,6 +162,11 @@ export function cancel(): void {
   setPhase('idle', 'Stopped')
 }
 
+// On real glasses the mic often stays away after a lost link, until the app is opened again.
+export function linkCameBack(): void {
+  micInDoubt = true
+}
+
 // Takes an old answer off the lens. A question soon after still follows on from it.
 export function leaveAnswer(): void {
   if (phase !== 'idle') return
@@ -210,7 +218,7 @@ async function openMic(mine: number): Promise<void> {
   if (!waiting(mine)) return
   const caps = await limit(speechRecognition.capabilities(), START_LIMIT_MS)
   if (!waiting(mine)) return
-  if (!caps.available) return fail('Speech recognition is unavailable')
+  if (!caps.available) return fail(micInDoubt ? MIC_GONE : 'Speech recognition is unavailable')
 
   segments.clear()
   question.set('')
@@ -226,6 +234,7 @@ async function openMic(mine: number): Promise<void> {
     if (MIC_NOT_YET.has(lost.code) && listenAgain(lost.code)) return
     return fail(lost, 'Speech')
   }
+  micInDoubt = false
   setPhase('listening', 'Listening')
   // words can come before the start has answered
   if (question.get()) waitForPause(session.sessionId)
@@ -372,6 +381,7 @@ function fail(reason: unknown, stage?: string): void {
   const detail = messageOf(reason)
   logger.error(`${stage ?? 'app'}: ${detail}`)
   const message = code === 'NETWORK_ERROR' ? "Can't reach the server. Is it running, and is the VPN on?"
+    : micInDoubt && MIC_NOT_YET.has(code ?? '') ? MIC_GONE
     : code === 'ASR_FAILED' ? SPEECH_DOWN
     : stage ? `${stage}: ${detail}` : detail
   problem.set(message)

@@ -54,16 +54,13 @@ export async function startApp(server, saved = {}, { place, stored = {} } = {}) 
   app.phone.server = server
   app.phone.saved = { ...stored, settings: saved }
   app.phone.place = place
-  await app.assistant.initAssistant()
-  const lens = new app.GlassesScene()
-  lens.onCreate()
-  app.initHandsFree()
-  await app.home.initHome()
+  await app.main([])
   return {
     ...app,
-    lens,
-    buttons: () => lens.actions.map(({ label }) => label),
+    get lens() { return app.phone.lens },
+    buttons: () => app.phone.lens.actions.map(({ label }) => label),
     press: label => {
+      const { lens } = app.phone
       const slot = lens.actions.findIndex(action => action.label === label)
       if (slot < 0) throw new Error(`no ${label} among ${lens.actions.map(a => a.label)}`)
       lens.tap(slot)

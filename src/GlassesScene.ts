@@ -3,7 +3,7 @@ import {
   type InputEvent, type Size, type UI,
 } from 'rapp'
 import { answer, cancel, clearConversation, fromTop, hasHistory, leaveAnswer, mode, press, problem, question, status } from './assistant'
-import { closeMenu, menuHeard, menuOn, openMenu, setButtons } from './handsFree'
+import { closeMenu, menuHeard, menuOn, mute, muted, openMenu, setButtons, unmute } from './handsFree'
 import { alarm, dismissAlarm, timersLine, todoLine } from './home'
 import { currentSettings } from './settings'
 import { speaking, stopSpeaking, voiceRefused } from './speech'
@@ -44,6 +44,9 @@ const LEAVE_CHECK_MS = 5000
 
 // say: other words than the label that press the button
 type Action = { label: string; say?: RegExp; run: () => void }
+
+// ends what the last page listened to: after a lost link a new page takes its place
+let stops: (() => void)[] = []
 
 function clockText(): string {
   return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
@@ -96,36 +99,48 @@ export class GlassesScene extends UIScene {
   private usedAt = Date.now()
 
   protected override onCreate(): void {
+    for (const stop of stops) stop()
+    stops = []
     this.setFocusWrapEnabled(true)
     setButtons({
       matches: text => this.actionNamed(text) !== undefined,
       choose: text => this.actionNamed(text)?.run(),
     })
-    for (const part of [question, answer, status, problem, menuHeard]) part.subscribe(() => this.render())
-    for (const part of [menuOn, voiceRefused]) part.subscribe(() => this.render())
-    for (const part of [timersLine, todoLine]) part.subscribe(() => this.render())
-    alarm.subscribe(() => {
+    for (const part of [question, answer, status, problem, menuHeard, muted]) this.on(part, () => this.render())
+    for (const part of [menuOn, voiceRefused]) this.on(part, () => this.render())
+    for (const part of [timersLine, todoLine]) this.on(part, () => this.render())
+    this.on(alarm, () => {
       this.render()
       this.refresh()
     })
-    mode.subscribe(next => {
+    this.on(mode, () => {
+      const next = mode.get()
       // each new answer follows its words as they stream in, even after More or Top
       if (next === 'thinking' || next === 'listening') this.follow.set(true)
       this.render()
       this.refresh()
     })
-    fromTop.subscribe(top => this.follow.set(!top))
-    hasHistory.subscribe(() => {
+    this.on(fromTop, () => this.follow.set(!fromTop.get()))
+    this.on(hasHistory, () => {
       this.render()
       this.refresh()
     })
-    setInterval(() => this.tellTime(), CLOCK_MS)
-    for (const part of [mode, answer, question, menuHeard]) part.subscribe(() => this.used())
-    speaking.subscribe(() => this.used())
-    for (const part of [speaking, menuOn]) part.subscribe(() => this.refresh())
-    setInterval(() => this.leaveOld(), LEAVE_CHECK_MS)
+    this.every(() => this.tellTime(), CLOCK_MS)
+    for (const part of [mode, answer, question, menuHeard]) this.on(part, () => this.used())
+    this.on(speaking, () => this.used())
+    for (const part of [speaking, menuOn, muted]) this.on(part, () => this.refresh())
+    this.every(() => this.leaveOld(), LEAVE_CHECK_MS)
     this.render()
     this.refresh()
+  }
+
+  private on(part: { subscribe(run: () => void): () => void }, run: () => void): void {
+    stops.push(part.subscribe(run))
+  }
+
+  private every(run: () => void, ms: number): void {
+    const timer = setInterval(run, ms)
+    stops.push(() => clearInterval(timer))
   }
 
   protected override onResize(size: Size): void {
@@ -203,7 +218,7 @@ export class GlassesScene extends UIScene {
       hint = 'Press Ask to try again.'
     } else if (current === 'idle' && !main) {
       home = true
-      this.fillHome(handsFree)
+      this.fillHome(handsFree && !muted.get())
     } else if (current === 'idle' && voiceRefused.get()) {
       hint = 'No voice: the phone may be locked.'
     }
@@ -213,9 +228,10 @@ export class GlassesScene extends UIScene {
     this.shownSize.set(main.length <= LARGE_UP_TO ? LARGE : SMALL)
     this.hint.set(hint)
     const asked = heard && answer.get() && ['answering', 'idle'].includes(current) ? `You: ${heard}` : ''
+    const rest = muted.get() && status.get() === 'Ready' ? 'Muted' : status.get()
     const menu = menuOn.get() ? menuHeard.get() || 'Listening' : ''
     // the home screen shows a finished timer itself
-    this.header.set((home ? '' : alarm.get()) || menu || (failed ? "Didn't work" : asked || status.get()))
+    this.header.set((home ? '' : alarm.get()) || menu || (failed ? "Didn't work" : asked || rest))
     this.dotWidth.set(menuOn.get() || ['listening', 'thinking', 'answering'].includes(current) ? dotSize : 0)
   }
 
@@ -223,6 +239,9 @@ export class GlassesScene extends UIScene {
     const more: Action[] = this.overflow ? [{ label: this.atEnd ? 'Top' : 'More', say: /^(next|go on|next page)$/, run: () => this.turnPage() }] : []
     const finished: Action[] = alarm.get() ? [{ label: 'OK', say: /^(okay|stop|dismiss)$/, run: dismissAlarm }] : []
     const stop: Action = { label: 'Stop', run: () => this.hush() }
+    const mic: Action[] = !currentSettings().handsFree || speaking.get() ? []
+      : muted.get() ? [{ label: 'Unmute', run: unmute }]
+      : menuOn.get() ? [{ label: 'Mute', run: mute }] : []
     switch (current) {
       case 'starting':
         return [{ label: 'Cancel', run: cancel }]
@@ -239,7 +258,7 @@ export class GlassesScene extends UIScene {
           ...more,
           ...(hasHistory.get() ? [{ label: 'New', say: /^(new chat|start over)$/, run: () => this.startOver() }] : []),
           // last, so that no other button moves when the mic closes by itself
-          ...(menuOn.get() && !speaking.get() ? [stop] : []),
+          ...mic,
         ]
     }
   }

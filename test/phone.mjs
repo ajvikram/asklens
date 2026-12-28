@@ -5,9 +5,15 @@ export const phone = {
   mic: undefined,
   // the phone never answers a request for the mic, as after it lost the glasses
   silent: false,
+  // the glasses came back without their mic
+  micGone: false,
   // how often, from 0 to 1, the phone's speech recognition misbehaves, and the dice for it
   flaky: 0,
   random: Math.random,
+  // the lens page, how many there were, and whether the glasses turn a new one down
+  lens: undefined,
+  lenses: 0,
+  refusesLens: false,
   locked: false,
   playMs: 1500,
   saved: {},
@@ -65,6 +71,7 @@ export const speechRecognition = {
   capabilities: async () => ({ available: true, sources: ['glasses'], defaultSource: 'phone' }),
   async start() {
     if (phone.silent) return new Promise(() => {})
+    if (phone.micGone) throw { code: 'SOURCE_UNAVAILABLE' }
     if (phone.mic) throw { code: 'BUSY' }
     const sessionId = `s${++phone.sessions}`
     phone.mic = { sessionId, text: '' }
@@ -166,7 +173,25 @@ export class UIScene {
 }
 export const scrollController = () => ({ scrollTo() {}, scrollBy() {} })
 export const Dimension = { percent: part => part }
-export const appContext = {}
+const visible = { glasses: false, phone: false }
+export const appContext = {
+  onSceneVisibilityChanged: event(),
+  isSceneVisible: target => visible[target],
+  async runScene(Scene, { on }) {
+    if (on !== 'glasses') return
+    if (phone.refusesLens) throw { code: 'UNAVAILABLE', message: 'Glasses are waiting for an rApp launch or a screen wake' }
+    phone.lens = new Scene()
+    phone.lens.onCreate()
+    phone.lenses++
+    show('glasses', true)
+  },
+}
+// Shows or hides a page, as when the glasses lose the phone or the user locks it.
+export function show(target, now) {
+  if (visible[target] === now) return
+  visible[target] = now
+  appContext.onSceneVisibilityChanged.fire({ target, visible: now })
+}
 export const phoneShell = { onBack() {}, setPage: async () => {} }
 // the tests read the screens' state, not their layout
 const ui = () => new Proxy({}, { get: () => () => ui() })

@@ -1,15 +1,21 @@
 import { appContext, phoneShell } from 'rapp'
-import { initAssistant } from './assistant'
+import { initAssistant, linkCameBack } from './assistant'
 import { GlassesScene } from './GlassesScene'
 import { initHandsFree } from './handsFree'
 import { initHome } from './home'
+import { initLensLink } from './lensLink'
 import { PhoneScene } from './PhoneScene'
 
 export async function main(argv: string[]) {
   await initAssistant()
-  await appContext.runScene(GlassesScene, { on: 'glasses' })
+  await openLens()
   await phoneShell.setPage('AskLens')
   await appContext.runScene(PhoneScene, { on: 'phone' })
   initHandsFree()
+  initLensLink(openLens, linkCameBack)
   await initHome()
+}
+
+function openLens(): Promise<void> {
+  return appContext.runScene(GlassesScene, { on: 'glasses' })
 }
