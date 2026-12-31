@@ -33,7 +33,9 @@ endorsed by RayNeo.
 
 **Status:** early. AskLens is a trimmed version of an app I built and tested on real RayNeo iO glasses. This
 trimmed version has been tried on them with Google Gemini, and with a simulated phone and a real vLLM server.
-Mute and the way back after a lost link, new in 0.4.0, have only been tried with the simulated phone here.
+What is new since 0.4.0 has only been tried with the simulated phone here: Mute, the way back after a lost link, the
+dark lens, weather warnings, translation and workouts. My own app, where most of them come from, has run the dark lens and
+the map drawing on real glasses.
 Other providers are untested. Reports are welcome.
 
 ## What you can say
