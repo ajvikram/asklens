@@ -5,6 +5,7 @@ import { closeMenu, openMenu } from './handsFree'
 import { trySensor } from './headWake'
 import { apiUrl, authHeaders, currentSettings, saveSettings, validateSettings, type Settings } from './settings'
 import { stopSpeaking } from './speech'
+import { closeTranslate, openTranslate, translating } from './translate'
 import { refreshWeather } from './weather'
 
 const colors = { label: 0xa8a8a8, text: 0xf4f4f4, accent: 0x9de9c6 }
@@ -36,6 +37,7 @@ export class PhoneScene extends UIScene {
     model: state(''),
     apiKey: state(''),
     language: state(''),
+    translateFrom: state(''),
     systemPrompt: state(''),
     extraJson: state(''),
     voiceModel: state(''),
@@ -172,7 +174,11 @@ export class PhoneScene extends UIScene {
         wide(this.darkLabel, () => void this.toggleDark()),
       ]),
       Space(12),
-      wide('Settings', () => this.openSettings(true)),
+      Row({}, [
+        wide('Translate', () => (translating.get() ? closeTranslate() : openTranslate())),
+        Space(12),
+        wide('Settings', () => this.openSettings(true)),
+      ]),
       Text({ str: this.darkProblem }).style({ width: Dimension.percent(1), fontSize: 14, textColor: colors.label }),
       Space(12),
       Text({ str: 'Weather by Open-Meteo.com, warnings also by weather.gov in the US, for about where this phone is.' }).style({ width: Dimension.percent(1), fontSize: 12, textColor: colors.label }),
@@ -186,6 +192,7 @@ export class PhoneScene extends UIScene {
       Field('Model (Ollama and cloud providers need one)', fields.model, 'Test lists the names'),
       Field('API key (blank if none)', fields.apiKey, 'sk-...', { secret: true }),
       Field('Speech language', fields.language, 'en-US'),
+      Field('Translate from (what others speak)', fields.translateFrom, 'es-ES'),
       Field('System prompt', fields.systemPrompt, 'How the assistant should answer', { lines: 4 }),
       Field('Extra request JSON (optional)', fields.extraJson, '{"temperature":0.3}', { lines: 3 }),
       Field('Voice model (for Voice: on)', fields.voiceModel, 'tts-1'),

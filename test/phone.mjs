@@ -72,12 +72,12 @@ export const speechRecognition = {
   onState: event(),
   onError: event(),
   capabilities: async () => ({ available: true, sources: ['glasses'], defaultSource: 'phone' }),
-  async start() {
+  async start({ language }) {
     if (phone.silent) return new Promise(() => {})
     if (phone.micGone) throw { code: 'SOURCE_UNAVAILABLE' }
     if (phone.mic) throw { code: 'BUSY' }
     const sessionId = `s${++phone.sessions}`
-    phone.mic = { sessionId, text: '' }
+    phone.mic = { sessionId, text: '', language }
     // lost before the start has answered, or a little later
     if (bad()) lose(sessionId)
     else if (bad()) setTimeout(() => lose(sessionId), phone.random() * 3000)
@@ -106,10 +106,11 @@ export const speechRecognition = {
 }
 
 // Says something to the glasses. False when no mic is open.
-export function say(text) {
+// segment: a longer text for the same one replaces what it was.
+export function say(text, segment = 1) {
   if (!phone.mic) return false
   phone.mic.text = text
-  speechRecognition.onResult.fire({ sessionId: phone.mic.sessionId, segmentId: 1, revision: Date.now(), text })
+  speechRecognition.onResult.fire({ sessionId: phone.mic.sessionId, segmentId: segment, revision: Date.now(), text })
   return true
 }
 

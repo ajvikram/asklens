@@ -3,6 +3,7 @@ import { answer, cancel, ignoreSession, messageOf, micBusy, mode, status, submit
 import { limit } from './limit'
 import { currentSettings } from './settings'
 import { speaking, stopSpeaking } from './speech'
+import { translating } from './translate'
 
 // Hands-free: when the app opens and after each answer the mic listens for a while. The name of a button
 // on the lens presses it, and anything else is asked. It closes by itself, so talk nearby is not sent on.
@@ -95,7 +96,7 @@ export function openMenu(): void {
 }
 
 function listensByItself(): boolean {
-  return currentSettings().handsFree && !muted.get()
+  return currentSettings().handsFree && !muted.get() && !translating.get()
 }
 
 export function mute(): void {

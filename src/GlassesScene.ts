@@ -6,8 +6,10 @@ import { answer, cancel, clearConversation, fromTop, hasHistory, leaveAnswer, mo
 import { closeMenu, menuHeard, menuOn, mute, muted, openMenu, setButtons, unmute } from './handsFree'
 import { initHeadWake, moved, watchHead } from './headWake'
 import { alarm, dismissAlarm, timersLine, todoLine } from './home'
+import type { Action, Page } from './page'
 import { currentSettings } from './settings'
 import { speaking, stopSpeaking, voiceRefused } from './speech'
+import { translatePage } from './translate'
 import { warningLine, weather } from './weather'
 
 // Black is see-through on the lens, so brightness alone says what matters most.
@@ -44,9 +46,6 @@ const LETTER_MS = 60
 const LEAVE_CHECK_MS = 5000
 // with Dark lens on, the home screen goes dark this long after its last use
 const DARK_AFTER_MS = 20_000
-
-// say: other words than the label that press the button
-type Action = { label: string; say?: RegExp; run: () => void }
 
 // ends what the last page listened to: after a lost link a new page takes its place
 let stops: (() => void)[] = []
@@ -122,6 +121,11 @@ export class GlassesScene extends UIScene {
       const next = mode.get()
       // each new answer follows its words as they stream in, even after More or Top
       if (next === 'thinking' || next === 'listening') this.follow.set(true)
+      this.render()
+      this.refresh()
+    })
+    this.on(translatePage, () => {
+      this.used()
       this.render()
       this.refresh()
     })
@@ -221,12 +225,18 @@ export class GlassesScene extends UIScene {
     this.homeRest.set(todo || help)
   }
 
+  // What takes the place of the home screen, if anything does.
+  private openPage(): Page | undefined {
+    return mode.get() === 'idle' && !answer.get() && !problem.get() ? translatePage.get() : undefined
+  }
+
   // What each step shows: while listening, the words heard so far fill the screen; after a
   // failure, the reason and how to try again; with nothing to show, the home screen.
   private render(): void {
     const current = mode.get()
     const heard = question.get()
     const failed = current === 'idle' ? problem.get() : ''
+    const page = this.openPage()
     const { handsFree } = currentSettings()
     let main = answer.get()
     let hint = ''
@@ -245,6 +255,9 @@ export class GlassesScene extends UIScene {
     } else if (failed) {
       main = failed
       hint = 'Press Ask to try again.'
+    } else if (page) {
+      main = page.text
+      hint = page.hint
     } else if (current === 'idle' && !main) {
       home = true
       this.fillHome(handsFree && !muted.get())
@@ -263,7 +276,7 @@ export class GlassesScene extends UIScene {
     const rest = status.get() === 'Ready' ? calm : status.get()
     const menu = menuOn.get() ? menuHeard.get() || 'Listening' : ''
     // the home screen shows a finished timer itself
-    this.header.set((home ? '' : alarm.get()) || menu || (failed ? "Didn't work" : asked || rest))
+    this.header.set((home ? '' : alarm.get()) || menu || page?.title || (failed ? "Didn't work" : asked || rest))
     this.dotWidth.set(menuOn.get() || ['listening', 'thinking', 'answering'].includes(current) ? dotSize : 0)
   }
 
@@ -274,6 +287,8 @@ export class GlassesScene extends UIScene {
     const mic: Action[] = !currentSettings().handsFree || speaking.get() ? []
       : muted.get() ? [{ label: 'Unmute', run: unmute }]
       : menuOn.get() ? [{ label: 'Mute', run: mute }] : []
+    const page = this.openPage()
+    if (page) return [...finished, ...page.actions, ...more]
     switch (current) {
       case 'starting':
         return [{ label: 'Cancel', run: cancel }]

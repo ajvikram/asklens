@@ -1,6 +1,7 @@
 import { location, logger, state } from 'rapp'
 import { messageOf, mode } from './assistant'
 import { currentSettings } from './settings'
+import { askingModel } from './translate'
 import { forecastWarnings, officialWarnings, type Alerts, type Hourly, type Warning } from './warnings'
 
 // The weather where the phone is, from open-meteo.com, and official alerts from weather.gov. Neither needs
@@ -82,7 +83,7 @@ async function check(): Promise<void> {
   if (!currentSettings().weather) return clear()
   if (sentence && Date.now() - updatedAt > KEEP_MS) clear()
   // the phone can refuse a second request while an answer comes in
-  if (fetching || denied || mode.get() !== 'idle') return
+  if (fetching || denied || mode.get() !== 'idle' || askingModel.get()) return
   if (Date.now() < nextAt) return checkAlerts()
   fetching = true
   nextAt = Date.now() + RETRY_MS
