@@ -47,7 +47,7 @@ export async function startApp(server, saved = {}, { place, stored = {} } = {}) 
     alias: { rapp: here('phone.mjs') },
     // the tests need no setup, and must not use the address of a real one
     plugins: [{ name: 'local', setup: b => b.onResolve({ filter: /^\.\/local$/ }, () => ({ path: local })) }],
-    banner: { js: 'const fetch = (url, options) => globalThis.fetch(String(url).replace(/^https:\\/\\/(llm\\.example|api\\.open-meteo)\\.com/, phone.server), options);' },
+    banner: { js: 'const fetch = (url, options) => globalThis.fetch(String(url).replace(/^https:\\/\\/(llm\\.example\\.com|api\\.open-meteo\\.com|api\\.weather\\.gov)/, phone.server), options);' },
   })
   speedUp()
   const app = await import(pathToFileURL(outfile))
@@ -85,18 +85,33 @@ export function wavFile(seconds, filler = 0) {
   return part('RIFF', Buffer.concat([Buffer.from('WAVE'), ...(filler ? [part('JUNK', Buffer.alloc(filler))] : []), part('fmt ', format), part('data', Buffer.alloc(seconds * 32_000))]))
 }
 
+// Three days of quiet weather, hour by hour. changes: {part: {hour: value}}
+function forecastHours(changes) {
+  const first = Math.floor(Date.now() / 3_600_000) * 3600
+  const quiet = { weather_code: 1, wind_gusts_10m: 10, rain: 0, showers: 0, snowfall: 0, apparent_temperature: 20 }
+  const parts = Object.entries(quiet).map(([part, usual]) => [part, Array.from({ length: 72 }, (_, hour) => changes[part]?.[hour] ?? usual)])
+  return { time: Array.from({ length: 72 }, (_, hour) => first + hour * 3600), ...Object.fromEntries(parts) }
+}
+
 // An OpenAI-compatible server. reply gets the request body and returns the pieces of the answer, or
 // {status, body}; a null piece cuts the connection there. speech: false gives no voice.
-export async function startServer({ reply = () => ['Hello ', 'there.'], speech = true, wav = wavFile(0.1) } = {}) {
+// The weather comes from it as well: hours changes the forecast, and alerts returns official ones or a status.
+export async function startServer({ reply = () => ['Hello ', 'there.'], hours = {}, alerts = () => [], speech = true, wav = wavFile(0.1) } = {}) {
   const asked = []
   const forecasts = []
+  const points = []
   const server = createServer(async (req, res) => {
     let text = ''
     for await (const part of req) text += part
     const body = text && JSON.parse(text)
     if (req.url.startsWith('/v1/forecast?')) {
       forecasts.push(new URL(req.url, 'http://x').searchParams)
-      return res.end(JSON.stringify({ current: { temperature_2m: 61.6, weather_code: 65 }, daily: { temperature_2m_max: [63.2], temperature_2m_min: [55.9], precipitation_probability_max: [100] } }))
+      return res.end(JSON.stringify({ current: { temperature_2m: 61.6, weather_code: 65 }, daily: { temperature_2m_max: [63.2], temperature_2m_min: [55.9], precipitation_probability_max: [100] }, hourly: forecastHours(hours) }))
+    }
+    if (req.url.startsWith('/alerts/active?')) {
+      points.push(new URL(req.url, 'http://x').searchParams.get('point'))
+      const found = alerts()
+      return Array.isArray(found) ? res.end(JSON.stringify({ features: found.map(properties => ({ properties })) })) : res.writeHead(found).end('{}')
     }
     if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'demo' }] }))
     if (req.url === '/v1/audio/speech' && speech) return res.end(wav)
@@ -113,5 +128,5 @@ export async function startServer({ reply = () => ['Hello ', 'there.'], speech =
     res.end('data: [DONE]\n\n')
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  return { url: `http://127.0.0.1:${server.address().port}`, port: server.address().port, asked, forecasts, close: () => server.close() }
+  return { url: `http://127.0.0.1:${server.address().port}`, port: server.address().port, asked, forecasts, points, close: () => server.close() }
 }

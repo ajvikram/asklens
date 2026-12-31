@@ -175,7 +175,7 @@ export class PhoneScene extends UIScene {
       wide('Settings', () => this.openSettings(true)),
       Text({ str: this.darkProblem }).style({ width: Dimension.percent(1), fontSize: 14, textColor: colors.label }),
       Space(12),
-      Text({ str: 'Weather by Open-Meteo.com, for about where this phone is.' }).style({ width: Dimension.percent(1), fontSize: 12, textColor: colors.label }),
+      Text({ str: 'Weather by Open-Meteo.com, warnings also by weather.gov in the US, for about where this phone is.' }).style({ width: Dimension.percent(1), fontSize: 12, textColor: colors.label }),
     ]).style({ width: Dimension.percent(1) })
   }
 

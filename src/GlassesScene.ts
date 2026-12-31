@@ -8,7 +8,7 @@ import { initHeadWake, moved, watchHead } from './headWake'
 import { alarm, dismissAlarm, timersLine, todoLine } from './home'
 import { currentSettings } from './settings'
 import { speaking, stopSpeaking, voiceRefused } from './speech'
-import { weather } from './weather'
+import { warningLine, weather } from './weather'
 
 // Black is see-through on the lens, so brightness alone says what matters most.
 const colors = { text: 0xffffff, dim: 0xa6a6a6, focus: 0x5c5c5c, button: 0x1e1e1e, off: 0x000000 }
@@ -113,7 +113,7 @@ export class GlassesScene extends UIScene {
     })
     for (const part of [question, answer, status, problem, menuHeard, muted]) this.on(part, () => this.render())
     for (const part of [menuOn, voiceRefused]) this.on(part, () => this.render())
-    for (const part of [timersLine, todoLine]) this.on(part, () => this.render())
+    for (const part of [timersLine, todoLine, warningLine]) this.on(part, () => this.render())
     this.on(alarm, () => {
       this.render()
       this.refresh()
@@ -257,7 +257,10 @@ export class GlassesScene extends UIScene {
     this.shownSize.set(main.length <= LARGE_UP_TO ? LARGE : SMALL)
     this.hint.set(hint)
     const asked = heard && answer.get() && ['answering', 'idle'].includes(current) ? `You: ${heard}` : ''
-    const rest = muted.get() && status.get() === 'Ready' ? 'Muted' : status.get()
+    const plain = muted.get() ? 'Muted' : 'Ready'
+    // with nothing else to say there, the home screen has room for a weather warning
+    const calm = (home && warningLine.get()) ? [muted.get() ? 'Muted' : '', warningLine.get()].filter(Boolean).join('. ') : plain
+    const rest = status.get() === 'Ready' ? calm : status.get()
     const menu = menuOn.get() ? menuHeard.get() || 'Listening' : ''
     // the home screen shows a finished timer itself
     this.header.set((home ? '' : alarm.get()) || menu || (failed ? "Didn't work" : asked || rest))
