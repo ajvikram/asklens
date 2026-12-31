@@ -6,6 +6,10 @@ OpenAI-compatible `/v1/chat/completions` works.
 
 ![Four lens screens: the home screen, a question as it is spoken, the answer, and the home screen with a timer and a list](docs/lens.png)
 
+![Four more lens screens: a storm warning on the home screen, Spanish translated into English, a run with distance, time, pace and a map of the trail, and an urgent flood warning with an OK button](docs/new.png)
+
+These pictures are drawn by the app's own code in a browser, with sample data. They are not photos of the glasses.
+
 ![The glasses send your words to AskLens on the phone, which asks your LLM over https and streams the answer back](docs/flow.png)
 
 - **A home screen.** Clock, date, weather, your timers and your to-do list.
