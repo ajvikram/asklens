@@ -50,8 +50,8 @@ let busyUntil = 0
 let micInDoubt = false
 // goes up with every question and every Stop, so a step that was still waiting knows it is over
 let turn = 0
-// answers what needs no model: a text, '' for the home screen, or undefined to ask the model
-let command: (text: string) => string | undefined = () => undefined
+// answers what needs no model: a text, '' for the home screen, something to do there, or undefined to ask the model
+let command: (text: string) => string | (() => void) | undefined = () => undefined
 // a session that failed before its start had answered
 const early = new Map<string, { code: string; message: string }>()
 const segments = new Map<string, { revision: number; text: string }>()
@@ -303,9 +303,13 @@ async function handle(text: string): Promise<void> {
   answer.set('')
   setPhase('thinking', 'Ready')
   fromTop.set(true)
-  answer.set(reply)
+  answer.set(typeof reply === 'string' ? reply : '')
   setPhase('idle', 'Ready')
   if (!reply) return leaveAnswer()
+  if (typeof reply === 'function') {
+    leaveAnswer()
+    return reply()
+  }
   if (!currentSettings().speakAnswers) return
   const voice = startVoice()
   voice.add(reply)
@@ -388,7 +392,7 @@ function fail(reason: unknown, stage?: string): void {
   setPhase('idle', message)
 }
 
-function codeOf(reason: unknown): string | undefined {
+export function codeOf(reason: unknown): string | undefined {
   if (reason && typeof reason === 'object' && 'code' in reason && typeof reason.code === 'string') return reason.code
   return undefined
 }

@@ -11,6 +11,8 @@ OpenAI-compatible `/v1/chat/completions` works.
 - **A home screen.** Clock, date, weather, your timers and your to-do list.
 - **Weather warnings** for the next three days: official alerts in the US, and strong wind, heavy rain, snow, ice,
   hail, heat and cold from the forecast everywhere. A tornado, flash flood or similar warning beeps and waits for **OK**.
+- **Live translation.** Say "Translate Spanish", and what others say in Spanish shows in your language after each
+  pause. Your own model translates.
 - **Timers and a list by voice**, without the model: see [What you can say](#what-you-can-say).
 - **Hands-free.** The mic opens when the app starts and after each answer. Ask, pause, and it sends. Say
   "stop" or press **Stop** to end an answer or its voice. The mic closes by itself after about 20 seconds.
@@ -44,6 +46,7 @@ Anything else goes to your model. These stay on the phone, and work in English:
 | "Add milk to my list", "Remove milk from my list" | "Show my list" numbers it, so "remove number 2 from my list" works too. |
 | "What's the weather?" | Today's weather for where the phone is. |
 | "Any weather warnings?" | What is coming in the next three days. |
+| "Translate Spanish", "Translate" | Translates others until **Close**. Without a name, it is the language in Settings. |
 | "Go home", "New chat", "Stop", "Mute" | |
 
 Timers need AskLens to be open: RayNeo's app gives an rApp no way to wake up later. One that ended up to an
@@ -136,7 +139,8 @@ The first page has switches for hands-free, the voice, the weather and the dark 
 | Setting | What it does |
 |---|---|
 | Endpoint, Model, API key | Your server. Ollama and cloud providers need a model name. |
-| Speech language | What you speak, such as `en-US`. |
+| Speech language | What you speak, such as `en-US`. Translations are in this language. |
+| Translate from | What others speak, such as `es-ES`, for "Translate" without a name. |
 | System prompt | Keeps answers short enough for the lens. |
 | Extra request JSON | Joins every request, such as `{"reasoning_effort":"low"}` for faster answers. |
 | Voice model, Voice name | For **Voice: on**. |
@@ -155,6 +159,17 @@ both, and so does refusing the location.
 Settings, with the API key, stay in the app's storage on the phone. With hands-free on, talk near the open mic is sent as a question;
 press **Mute**, or
 switch hands-free off on the phone page, if you do not want that.
+
+## Live translation
+
+RayNeo's speech recognition hears one language at a time, so AskLens has to know which one the others speak. It knows
+the names Arabic, Chinese, Dutch, English, French, German, Hebrew, Hindi, Italian, Japanese, Korean, Polish,
+Portuguese, Russian, Spanish, Turkish, Ukrainian and Vietnamese; for another one, set its tag in Settings. Which ones
+RayNeo understands, and which scripts the lens can show, I have not tried.
+
+While it translates, the mic hears only that language, so use the crown for **Pause** and **Close**. It pauses by
+itself after five minutes without speech. What it hears goes to your model and is not kept. Tell people that you use
+it. A model that thinks before it answers is slow here: turn that off in **Extra request JSON** if your server can.
 
 ## If something goes wrong
 
@@ -182,7 +197,8 @@ node test/live.mjs http://127.0.0.1:8000 my-model       # a real server
 A build can reach up to 16 servers, and the weather takes two of them: add `--also api.groq.com` to `setup` for each further one.
 
 `src/assistant.ts` runs a question from mic to answer, `src/handsFree.ts` the open mic, `src/chat.ts` the
-LLM request, `src/home.ts` the timers and the list, `src/weather.ts` and `src/warnings.ts` the weather, `src/headWake.ts` the lift of the head, `src/lensLink.ts` the way back after
+LLM request, `src/home.ts` the timers and the list, `src/weather.ts` and `src/warnings.ts` the weather, `src/headWake.ts` the lift of the head,
+`src/translate.ts` the translation, `src/lensLink.ts` the way back after
 a lost link, and `src/GlassesScene.ts` draws the lens.
 
 [Notes for RayNeo iO developers](docs/rayneo-notes.md) has what I learned on real glasses, for any rApp.

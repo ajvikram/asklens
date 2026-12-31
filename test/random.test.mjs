@@ -6,7 +6,7 @@ import { startApp, startServer, until, wait } from './harness.mjs'
 // happened, a plain question must work once they behave again.
 const SEEDS = Number(process.env.SEEDS ?? 6)
 const STEPS = 60
-const WORDS = ['ask', 'stop', 'mute', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay']
+const WORDS = ['ask', 'stop', 'mute', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay', 'Translate French', 'Pause', 'Go on', 'Close']
 
 const at = hours => new Date(Date.now() + hours * 3_600_000).toISOString()
 const tornado = { event: 'Tornado Warning', status: 'Actual', messageType: 'Alert', description: '', effective: at(-1), expires: at(1) }
@@ -54,6 +54,8 @@ describe('random use', { concurrency: SEEDS }, () => {
         app.press('Ask')
         await wait(1)
       }
+      if (app.translate.translating.get()) app.press('Close')
+      await wait(1)
       app.press('Ask')
       await until('listening', () => app.assistant.mode.get() === 'listening')
       app.say(`Last question ${seed}`)

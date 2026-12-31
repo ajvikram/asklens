@@ -6,6 +6,8 @@ export type Settings = {
   model: string
   apiKey: string
   language: string
+  // what others speak, for the translation
+  translateFrom: string
   systemPrompt: string
   // joins every chat request, for options such as {"temperature":0.3}
   extraJson: string
@@ -27,6 +29,7 @@ export const defaultSettings: Settings = {
   model: built.model,
   apiKey: '',
   language: 'en-US',
+  translateFrom: 'es-ES',
   systemPrompt:
     'You answer on a small monochrome glasses display. Reply in plain text, no markdown, ' +
     'at most three short sentences unless asked for more.',
@@ -71,7 +74,7 @@ export function validateSettings(s: Settings): string | null {
   if (!/^https:\/\//i.test(s.baseUrl)) return 'The endpoint must start with https://'
   if (!canReach(s.baseUrl)) return `This build can only reach ${built.hosts.join(', ')}. Run "npm run setup" with the new address and build again.`
   // speechRecognition rejects tags like "en"; it needs language-REGION
-  if (!/^[a-z]{2,3}-[A-Za-z]{2,8}$/.test(s.language)) return 'Language must look like en-US'
+  if (![s.language, s.translateFrom].every(tag => /^[a-z]{2,3}-[A-Za-z]{2,8}$/.test(tag))) return 'A language must look like en-US'
   if (s.extraJson) {
     try {
       const extra: unknown = JSON.parse(s.extraJson)

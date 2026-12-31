@@ -5,6 +5,7 @@ import { initHandsFree } from './handsFree'
 import { initHome } from './home'
 import { initLensLink } from './lensLink'
 import { PhoneScene } from './PhoneScene'
+import { initTranslate } from './translate'
 
 export async function main(argv: string[]) {
   await initAssistant()
@@ -12,6 +13,7 @@ export async function main(argv: string[]) {
   await phoneShell.setPage('AskLens')
   await appContext.runScene(PhoneScene, { on: 'phone' })
   initHandsFree()
+  initTranslate()
   initLensLink(openLens, linkCameBack)
   await initHome()
 }

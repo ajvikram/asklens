@@ -3,6 +3,7 @@ import { messageOf, setCommand } from './assistant'
 import { beeps } from './beep'
 import { duration, spoken } from './duration'
 import { speaking } from './speech'
+import { translateCommand } from './translate'
 import { initWeather, warningsText, weatherSentence } from './weather'
 
 // What the home screen shows besides the clock: timers and a to-do list. They live on the phone and work
@@ -65,8 +66,9 @@ function save(key: string, value: Timer[] | string[]): void {
   storage.set(key, value).catch(e => logger.warn(`saving ${key} failed: ${messageOf(e)}`))
 }
 
-// The answer to a command, '' to go to the home screen, or undefined when it is a question for the model.
-function run(text: string): string | undefined {
+// The answer to a command, '' to go to the home screen, what to do there, or undefined when it is a question
+// for the model.
+function run(text: string): string | (() => void) | undefined {
   const said = text.trim().replace(/[.,!?]+(?=\s|$)/g, '').replace(/^(please|can you|could you) /i, '').replace(/ please$/i, '')
   if (HOME.test(said)) return ''
   if (WEATHER.test(said)) return weatherSentence() || undefined
@@ -81,7 +83,7 @@ function run(text: string): string | undefined {
   const [, done] = DONE.exec(said) ?? []
   if (done) return removeTodo(done)
   if (SHOW.test(said)) return todo.length ? todo.map((item, i) => `${i + 1}. ${item}`).join('\n') : 'Your list is empty.'
-  return undefined
+  return translateCommand(said)
 }
 
 function startTimer(length: string, asked: boolean): string | undefined {
