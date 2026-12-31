@@ -15,6 +15,9 @@ export const phone = {
   lenses: 0,
   refusesLens: false,
   locked: false,
+  // the glasses' motion sensor: whether it may be used, and whether it runs
+  sensorDenied: false,
+  sensorOn: false,
   playMs: 1500,
   saved: {},
   // {latitude, longitude}; without one the phone refuses to tell
@@ -110,6 +113,25 @@ export function say(text) {
   return true
 }
 
+export const sensors = {
+  imu: {
+    async start() {
+      if (phone.sensorDenied) throw { code: 'PERMISSION_DENIED' }
+      phone.sensorOn = true
+      return { stop: async () => { phone.sensorOn = false } }
+    },
+  },
+}
+
+// Holds the head up by this many degrees for some samples; pull is the size of gravity.
+export async function holdHead(degrees, count, pull = 9.8) {
+  const angle = degrees * Math.PI / 180
+  for (let i = 0; i < count; i++) {
+    phone.lens.onInputEvent(new IMUEvent({ x: pull * Math.cos(angle), y: pull * Math.sin(angle), z: 0 }))
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+}
+
 export const location = {
   phone: {
     async getCurrentPosition() {
@@ -161,6 +183,11 @@ export const http = {
   },
 }
 
+export class IMUEvent {
+  constructor(accelerometer) {
+    this.accelerometer = accelerometer
+  }
+}
 export class KeyEvent {
   repeat = false
   constructor(code) {

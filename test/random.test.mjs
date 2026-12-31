@@ -22,7 +22,7 @@ describe('random use', { concurrency: SEEDS }, () => {
       const pick = list => list[Math.floor(random() * list.length)]
       let broken = false
       const server = await startServer({ reply: () => broken ? { status: 500, body: 'broken' } : pick([['Paris.'], ['It is ', null], ['It is Paris. ', 'It lies on the Seine. ', 'It is large.']]) })
-      const app = await startApp(server.url, { speakAnswers: random() < 0.5 }, { place: random() < 0.5 ? { latitude: 40.7128, longitude: -74.006 } : undefined })
+      const app = await startApp(server.url, { speakAnswers: random() < 0.5, darkLens: random() < 0.5 }, { place: random() < 0.5 ? { latitude: 40.7128, longitude: -74.006 } : undefined })
       app.phone.random = random
       for (let step = 0; step < STEPS; step++) {
         const roll = random()
@@ -46,6 +46,11 @@ describe('random use', { concurrency: SEEDS }, () => {
       assert.equal(app.phone.mic, undefined, 'the mic is closed')
       assert.equal(app.speaking.get(), false)
       assert.equal(app.appContext.isSceneVisible('glasses'), true)
+      // a dark lens takes the first press for itself
+      if (app.lens.light.get() === 0) {
+        app.press('Ask')
+        await wait(1)
+      }
       app.press('Ask')
       await until('listening', () => app.assistant.mode.get() === 'listening')
       app.say(`Last question ${seed}`)

@@ -1,9 +1,10 @@
 import {
-  Button, Column, Dimension, KeyEvent, Row, Scroll, Space, Text, UIScene, scrollController, state,
+  Button, Column, Dimension, IMUEvent, KeyEvent, Row, Scroll, Space, Text, UIScene, scrollController, state,
   type InputEvent, type Size, type UI,
 } from 'rapp'
 import { answer, cancel, clearConversation, fromTop, hasHistory, leaveAnswer, mode, press, problem, question, status } from './assistant'
 import { closeMenu, menuHeard, menuOn, mute, muted, openMenu, setButtons, unmute } from './handsFree'
+import { initHeadWake, moved, watchHead } from './headWake'
 import { alarm, dismissAlarm, timersLine, todoLine } from './home'
 import { currentSettings } from './settings'
 import { speaking, stopSpeaking, voiceRefused } from './speech'
@@ -41,6 +42,8 @@ const CLOCK_MS = 15_000
 const LEAVE_AFTER_MS = 60_000
 const LETTER_MS = 60
 const LEAVE_CHECK_MS = 5000
+// with Dark lens on, the home screen goes dark this long after its last use
+const DARK_AFTER_MS = 20_000
 
 // say: other words than the label that press the button
 type Action = { label: string; say?: RegExp; run: () => void }
@@ -97,6 +100,8 @@ export class GlassesScene extends UIScene {
   private viewport = 0
   private lastPress = 0
   private usedAt = Date.now()
+  private busyAt = 0
+  private readonly light = state(1)
 
   protected override onCreate(): void {
     for (const stop of stops) stop()
@@ -126,10 +131,13 @@ export class GlassesScene extends UIScene {
       this.refresh()
     })
     this.every(() => this.tellTime(), CLOCK_MS)
-    for (const part of [mode, answer, question, menuHeard]) this.on(part, () => this.used())
+    for (const part of [mode, answer, question, menuHeard, alarm]) this.on(part, () => this.used())
     this.on(speaking, () => this.used())
+    initHeadWake(() => this.used())
+    this.used()
     for (const part of [speaking, menuOn, muted]) this.on(part, () => this.refresh())
     this.every(() => this.leaveOld(), LEAVE_CHECK_MS)
+    this.every(() => this.goDark(), LEAVE_CHECK_MS)
     this.render()
     this.refresh()
   }
@@ -152,13 +160,34 @@ export class GlassesScene extends UIScene {
 
   // Keys the buttons did not use: a press with no button chosen presses the first one.
   protected override onInputEvent(event: InputEvent): void {
+    if (event instanceof IMUEvent) return moved(event.accelerometer)
     if (!(event instanceof KeyEvent) || event.repeat) return
-    this.used()
     if (event.code === CROWN_PRESS) this.tap(0)
+    else this.used()
   }
 
   private used(): void {
     this.usedAt = Date.now()
+    this.light.set(1)
+    watchHead(false)
+  }
+
+  private isDark(): boolean {
+    return this.light.get() === 0
+  }
+
+  private goDark(): void {
+    const { darkLens } = currentSettings()
+    if (this.isDark()) {
+      // switched off on the phone
+      if (!darkLens) this.used()
+      return
+    }
+    const resting = this.homeHeight.get() > 0 && !menuOn.get() && !speaking.get() && !alarm.get()
+    if (!resting) this.busyAt = Date.now()
+    if (!darkLens || Date.now() - Math.max(this.usedAt, this.busyAt) < DARK_AFTER_MS) return
+    this.light.set(0)
+    watchHead(true)
   }
 
   private leaveOld(): void {
@@ -294,8 +323,10 @@ export class GlassesScene extends UIScene {
     const now = Date.now()
     if (now - this.lastPress < PRESS_GAP_MS) return
     this.lastPress = now
+    const dark = this.isDark()
     this.used()
-    this.actions[slot]?.run()
+    // a press that lights the lens does nothing else
+    if (!dark) this.actions[slot]?.run()
   }
 
   // More moves one screen down; at the end, Top goes back to the start.
@@ -382,6 +413,6 @@ export class GlassesScene extends UIScene {
       ])
         .style({ width: Dimension.percent(1), height: this.answerHeight, focusable: false })
         .onEvent('scroll', event => this.onScroll(event.data as { offset: number; viewport: number; content: number })),
-    ]).style({ width: Dimension.percent(1), height: Dimension.percent(1), padding })
+    ]).style({ width: Dimension.percent(1), height: Dimension.percent(1), padding, opacity: this.light })
   }
 }

@@ -1,4 +1,4 @@
-export { appContext, phone, say, show, KeyEvent } from 'rapp'
+export { appContext, holdHead, phone, say, show, KeyEvent } from 'rapp'
 export * as assistant from '../src/assistant'
 export { withoutThinking } from '../src/chat'
 export { duration, spoken } from '../src/duration'

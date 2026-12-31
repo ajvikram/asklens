@@ -16,6 +16,8 @@ export type Settings = {
   handsFree: boolean
   // on the home screen, for where the phone is
   weather: boolean
+  // the unused home screen goes dark until the head goes up or the crown is pressed
+  darkLens: boolean
 }
 
 const STORAGE_KEY = 'settings'
@@ -34,6 +36,7 @@ export const defaultSettings: Settings = {
   voice: 'alloy',
   handsFree: true,
   weather: true,
+  darkLens: false,
 }
 
 let current: Settings = { ...defaultSettings }
