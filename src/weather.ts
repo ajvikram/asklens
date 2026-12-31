@@ -1,6 +1,6 @@
 import { location, logger, state } from 'rapp'
 import { messageOf, mode } from './assistant'
-import { currentSettings } from './settings'
+import { currentSettings, usUnits } from './settings'
 import { askingModel } from './translate'
 import { forecastWarnings, officialWarnings, type Alerts, type Hourly, type Warning } from './warnings'
 
@@ -130,14 +130,10 @@ async function fetchAlerts({ latitude, longitude }: Place): Promise<Alerts> {
 function warn(forecast: Hourly): void {
   const before = warnings.map(({ name }) => name)
   const officials = officialWarnings(alerts)
-  warnings = [...officials, ...forecastWarnings(forecast, officials, before, inFahrenheit())].sort((a, b) => Number(b.urgent) - Number(a.urgent))
+  warnings = [...officials, ...forecastWarnings(forecast, officials, before, usUnits())].sort((a, b) => Number(b.urgent) - Number(a.urgent))
   warningLine.set(warnings.length ? `${warnings[0].title}${warnings.length > 1 ? `, and ${warnings.length - 1} more` : ''}` : '')
   const fresh = warnings.filter(({ name, urgent }) => urgent && !before.includes(name))
   if (fresh.length) onUrgent(fresh.map(({ title }) => title).join(', '))
-}
-
-function inFahrenheit(): boolean {
-  return currentSettings().language.toUpperCase().endsWith('-US')
 }
 
 async function fetchForecast(): Promise<Forecast> {
@@ -152,7 +148,7 @@ async function fetchForecast(): Promise<Forecast> {
     daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
     hourly: 'weather_code,wind_gusts_10m,rain,showers,snowfall,apparent_temperature',
     timeformat: 'unixtime',
-    temperature_unit: inFahrenheit() ? 'fahrenheit' : 'celsius',
+    temperature_unit: usUnits() ? 'fahrenheit' : 'celsius',
     timezone: 'auto',
     forecast_days: '3',
   }).map(([name, value]) => `${name}=${value}`).join('&')

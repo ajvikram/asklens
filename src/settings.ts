@@ -48,6 +48,11 @@ export function currentSettings(): Settings {
   return current
 }
 
+// Miles and Fahrenheit for American English, else kilometers and Celsius.
+export function usUnits(): boolean {
+  return current.language.toUpperCase().endsWith('-US')
+}
+
 export async function loadSettings(): Promise<void> {
   const saved = await storage.get(STORAGE_KEY)
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return

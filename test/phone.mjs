@@ -22,6 +22,9 @@ export const phone = {
   saved: {},
   // {latitude, longitude}; without one the phone refuses to tell
   place: undefined,
+  // what follows the position, if anything, and the lens page's drawing
+  watch: undefined,
+  drawing: undefined,
   // sessions opened, clips played, and errors logged
   sessions: 0,
   played: 0,
@@ -31,6 +34,7 @@ export const phone = {
   log: [],
 }
 
+export const State = made => made
 export const state = value => {
   const listeners = new Set()
   return {
@@ -39,6 +43,10 @@ export const state = value => {
       if (next === value) return
       value = next
       for (const listener of [...listeners]) listener(next)
+    },
+    update: change => {
+      change(value)
+      for (const listener of [...listeners]) listener(value)
     },
     subscribe: listener => (listeners.add(listener), () => listeners.delete(listener)),
   }
@@ -139,6 +147,12 @@ export const location = {
       if (!phone.place) throw { code: 'PERMISSION_DENIED' }
       return phone.place
     },
+    async watchPosition() {
+      if (!phone.place) throw { code: 'PERMISSION_DENIED' }
+      const watch = { onUpdate: event(), onError: event(), stop: async () => { if (phone.watch === watch) phone.watch = undefined } }
+      phone.watch = watch
+      return watch
+    },
   },
 }
 
@@ -223,4 +237,33 @@ export function show(target, now) {
 export const phoneShell = { onBack() {}, setPage: async () => {} }
 // the tests read the screens' state, not their layout
 const ui = () => new Proxy({}, { get: () => () => ui() })
+
+export class PathBuilder {
+  points = []
+  moveTo(x, y) {
+    this.points.push([x, y])
+    return this
+  }
+  lineTo(x, y) {
+    return this.moveTo(x, y)
+  }
+  close() {
+    return this
+  }
+  build() {
+    return this.points
+  }
+}
+export function Custom(options) {
+  phone.drawing = options
+  return ui()
+}
+// Draws the lens page's map and returns every line and circle on it.
+export function drawMap(width = 190, height = 138) {
+  phone.lens.buildContent()
+  const drawn = []
+  const canvas = { drawPath: (_, points) => drawn.push(points), drawCircle: (_, ...circle) => drawn.push(circle) }
+  phone.drawing.draw({ context: phone.drawing.bind.get(), canvas, rect: { x: 0, y: 0, width, height } })
+  return drawn
+}
 export { ui as Button, ui as Column, ui as Row, ui as Scroll, ui as Space, ui as Text, ui as TextField }

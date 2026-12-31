@@ -13,6 +13,7 @@ OpenAI-compatible `/v1/chat/completions` works.
   hail, heat and cold from the forecast everywhere. A tornado, flash flood or similar warning beeps and waits for **OK**.
 - **Live translation.** Say "Translate Spanish", and what others say in Spanish shows in your language after each
   pause. Your own model translates.
+- **Workouts.** Walk, run, hike or ride with distance, time, pace and a small map of your trail.
 - **Timers and a list by voice**, without the model: see [What you can say](#what-you-can-say).
 - **Hands-free.** The mic opens when the app starts and after each answer. Ask, pause, and it sends. Say
   "stop" or press **Stop** to end an answer or its voice. The mic closes by itself after about 20 seconds.
@@ -47,6 +48,7 @@ Anything else goes to your model. These stay on the phone, and work in English:
 | "What's the weather?" | Today's weather for where the phone is. |
 | "Any weather warnings?" | What is coming in the next three days. |
 | "Translate Spanish", "Translate" | Translates others until **Close**. Without a name, it is the language in Settings. |
+| "Start a run", "I'm going for a walk", "Pause the run", "Finish my run" | Tracks a walk, run, hike or ride. |
 | "Go home", "New chat", "Stop", "Mute" | |
 
 Timers need AskLens to be open: RayNeo's app gives an rApp no way to wake up later. One that ended up to an
@@ -160,6 +162,15 @@ Settings, with the API key, stay in the app's storage on the phone. With hands-f
 press **Mute**, or
 switch hands-free off on the phone page, if you do not want that.
 
+## Workouts
+
+Start one by voice, or with a button on the phone page. The lens shows distance, time, pace or speed, the climb, and your
+trail with your direction up; there are no streets on it. **Voice: on** also reads out each mile or kilometer. Miles
+go with the speech language `en-US`, kilometers with all others.
+
+The position comes from the phone, and RayNeo gives it only while its app is open on the unlocked phone. The lens
+says so when it stops. The trail stays on the phone and is gone when you close the workout or AskLens: nothing is saved.
+
 ## Live translation
 
 RayNeo's speech recognition hears one language at a time, so AskLens has to know which one the others speak. It knows
@@ -198,7 +209,7 @@ A build can reach up to 16 servers, and the weather takes two of them: add `--al
 
 `src/assistant.ts` runs a question from mic to answer, `src/handsFree.ts` the open mic, `src/chat.ts` the
 LLM request, `src/home.ts` the timers and the list, `src/weather.ts` and `src/warnings.ts` the weather, `src/headWake.ts` the lift of the head,
-`src/translate.ts` the translation, `src/lensLink.ts` the way back after
+`src/translate.ts` the translation, `src/workout.ts` with `src/gps.ts` and `src/map.ts` the workouts, `src/lensLink.ts` the way back after
 a lost link, and `src/GlassesScene.ts` draws the lens.
 
 [Notes for RayNeo iO developers](docs/rayneo-notes.md) has what I learned on real glasses, for any rApp.

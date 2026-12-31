@@ -6,7 +6,7 @@ import { startApp, startServer, until, wait } from './harness.mjs'
 // happened, a plain question must work once they behave again.
 const SEEDS = Number(process.env.SEEDS ?? 6)
 const STEPS = 60
-const WORDS = ['ask', 'stop', 'mute', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay', 'Translate French', 'Pause', 'Go on', 'Close']
+const WORDS = ['ask', 'stop', 'mute', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay', 'Translate French', 'Pause', 'Go on', 'Close', 'Start a run', 'Finish', 'Back']
 
 const at = hours => new Date(Date.now() + hours * 3_600_000).toISOString()
 const tornado = { event: 'Tornado Warning', status: 'Actual', messageType: 'Alert', description: '', effective: at(-1), expires: at(1) }
@@ -39,6 +39,7 @@ describe('random use', { concurrency: SEEDS }, () => {
           app.show('glasses', false)
           app.phone.refusesLens = random() < 0.5
         } else app.phone.server = app.phone.server === server.url ? 'http://127.0.0.1:1' : server.url
+        app.phone.watch?.onUpdate.fire({ latitude: 40.7 + random() / 1000, longitude: -74, accuracyMeters: 5, altitudeMeters: random() * 9 })
         await wait(random() * random() * 5)
       }
       broken = app.phone.silent = app.phone.locked = app.phone.refusesLens = false

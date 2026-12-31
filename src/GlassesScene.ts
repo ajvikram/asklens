@@ -6,11 +6,13 @@ import { answer, cancel, clearConversation, fromTop, hasHistory, leaveAnswer, mo
 import { closeMenu, menuHeard, menuOn, mute, muted, openMenu, setButtons, unmute } from './handsFree'
 import { initHeadWake, moved, watchHead } from './headWake'
 import { alarm, dismissAlarm, timersLine, todoLine } from './home'
+import { MAP_WIDTH, MapView, mapOn } from './map'
 import type { Action, Page } from './page'
 import { currentSettings } from './settings'
 import { speaking, stopSpeaking, voiceRefused } from './speech'
 import { translatePage } from './translate'
 import { warningLine, weather } from './weather'
+import { workoutPage } from './workout'
 
 // Black is see-through on the lens, so brightness alone says what matters most.
 const colors = { text: 0xffffff, dim: 0xa6a6a6, focus: 0x5c5c5c, button: 0x1e1e1e, off: 0x000000 }
@@ -68,7 +70,10 @@ export class GlassesScene extends UIScene {
   // 540x220 is the iO lens; onResize corrects it if the host reports otherwise
   private height = 220
   private readonly homeWidth = state(540 - 2 * padding - homeClockWidth - homeGap)
+  private width = 540
   private readonly answerHeight = state(this.mainHeight())
+  private readonly textWidth = state(540 - 2 * padding)
+  private readonly mapShown = state(false)
   private readonly clock = state(clockText())
   private readonly date = state(dateText())
   // the small clock in the corner, for when the home screen is away
@@ -129,6 +134,13 @@ export class GlassesScene extends UIScene {
       this.render()
       this.refresh()
     })
+    // the page behind an answer comes back with its own buttons
+    for (const part of [answer, problem]) this.on(part, () => { if (!part.get()) this.refresh() })
+    this.on(workoutPage, () => {
+      this.render()
+      this.refresh()
+    })
+    this.on(mapOn, () => this.render())
     this.on(fromTop, () => this.follow.set(!fromTop.get()))
     this.on(hasHistory, () => {
       this.render()
@@ -158,8 +170,9 @@ export class GlassesScene extends UIScene {
   protected override onResize(size: Size): void {
     super.onResize(size)
     this.height = size.height
+    this.width = size.width
     this.homeWidth.set(size.width - 2 * padding - homeClockWidth - homeGap)
-    this.place(this.homeHeight.get() > 0)
+    this.render()
   }
 
   // Keys the buttons did not use: a press with no button chosen presses the first one.
@@ -227,7 +240,7 @@ export class GlassesScene extends UIScene {
 
   // What takes the place of the home screen, if anything does.
   private openPage(): Page | undefined {
-    return mode.get() === 'idle' && !answer.get() && !problem.get() ? translatePage.get() : undefined
+    return mode.get() === 'idle' && !answer.get() && !problem.get() ? translatePage.get() ?? workoutPage.get() : undefined
   }
 
   // What each step shows: while listening, the words heard so far fill the screen; after a
@@ -265,6 +278,9 @@ export class GlassesScene extends UIScene {
       hint = 'No voice: the phone may be locked.'
     }
     this.place(home)
+    const map = page !== undefined && page === workoutPage.get() && mapOn.get()
+    this.textWidth.set(this.width - 2 * padding - (map ? MAP_WIDTH : 0))
+    this.mapShown.set(map)
     this.shown.set(main)
     this.shownColor.set(dim ? colors.dim : colors.text)
     this.shownSize.set(main.length <= LARGE_UP_TO ? LARGE : SMALL)
@@ -303,6 +319,8 @@ export class GlassesScene extends UIScene {
           // while an answer is read aloud, Stop stays where it was as the answer came in
           speaking.get() ? stop : { label: 'Ask', say: /^ask (a )?question$/, run: press },
           ...more,
+          // a workout goes on behind the answer
+          ...(workoutPage.get() && (answer.get() || problem.get()) ? [{ label: 'Back', say: /^go back$/, run: leaveAnswer }] : []),
           ...(hasHistory.get() ? [{ label: 'New', say: /^(new chat|start over)$/, run: () => this.startOver() }] : []),
           // last, so that no other button moves when the mic closes by itself
           ...mic,
@@ -423,14 +441,18 @@ export class GlassesScene extends UIScene {
       ]).style({ width: Dimension.percent(1), height: statusHeight }),
       Space(4),
       this.home(),
-      Scroll({ axis: 'vertical', stickToEnd: this.follow, controller: this.scroller }, [
-        Column({}, [
-          Text({ str: this.shown }).style({ width: Dimension.percent(1), fontSize: this.shownSize, textColor: this.shownColor }),
-          Text({ str: this.hint }).style({ width: Dimension.percent(1), fontSize: 16, textColor: colors.dim }),
-        ]).style({ width: Dimension.percent(1) }),
-      ])
-        .style({ width: Dimension.percent(1), height: this.answerHeight, focusable: false })
-        .onEvent('scroll', event => this.onScroll(event.data as { offset: number; viewport: number; content: number })),
+      Row({}, [
+        Scroll({ axis: 'vertical', stickToEnd: this.follow, controller: this.scroller }, [
+          Column({}, [
+            Text({ str: this.shown }).style({ width: Dimension.percent(1), fontSize: this.shownSize, textColor: this.shownColor }),
+            Text({ str: this.hint }).style({ width: Dimension.percent(1), fontSize: 16, textColor: colors.dim }),
+          ]).style({ width: Dimension.percent(1) }),
+        ])
+          .style({ width: this.textWidth, height: this.answerHeight, focusable: false })
+          .onEvent('scroll', event => this.onScroll(event.data as { offset: number; viewport: number; content: number })),
+        // made only when shown: the glasses refuse a drawing without a size, and the app would not start
+        this.mapShown.get() ? MapView(this.mainHeight()) : Space(0),
+      ]).style({ width: Dimension.percent(1), height: this.answerHeight }),
     ]).style({ width: Dimension.percent(1), height: Dimension.percent(1), padding, opacity: this.light })
   }
 }
