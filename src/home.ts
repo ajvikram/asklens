@@ -3,7 +3,7 @@ import { messageOf, setCommand } from './assistant'
 import { beeps } from './beep'
 import { duration, spoken } from './duration'
 import { speaking } from './speech'
-import { initWeather, weatherSentence } from './weather'
+import { initWeather, warningsText, weatherSentence } from './weather'
 
 // What the home screen shows besides the clock: timers and a to-do list. They live on the phone and work
 // by voice, in English, without asking the model.
@@ -29,11 +29,12 @@ const DONE = new RegExp(`^(?:remove|delete|take|cross|check|tick) (?:off )?(.+?)
 const CLEAR = new RegExp(`^(?:clear|empty|delete) (?:my |the )?${LIST}$`, 'i')
 const SHOW = new RegExp(`^(?:(?:what(?:'s|’s| is) on|show|read|open) (?:me )?)?(?:my |the )?${LIST}$`, 'i')
 const WEATHER = /^(?:(?:what|how)(?:'s|’s| is) (?:the )?|(?:show|tell) (?:me )?(?:the )?|the )?weather(?: (?:like|today|now|right now|outside|here))*$/i
+const WARNINGS = /^(?:(?:(?:are|is) there|show|read|what are) )?(?:me )?(?:any |the )?(?:weather|storm) (?:warnings?|alerts?)$/i
 const HOME = /^(?:(?:show|open|go to|go) (?:me )?)?(?:my |the )?(?:dashboard|home|home screen)$/i
 
 export const timersLine = state('')
 export const todoLine = state('')
-// a timer that just ended
+// a timer that just ended, or an urgent weather warning
 export const alarm = state('')
 
 let timers: Timer[] = []
@@ -53,7 +54,7 @@ export async function initHome(): Promise<void> {
   showTodo()
   tick()
   setInterval(tick, TICK_MS)
-  initWeather()
+  initWeather(ring)
 }
 
 export function dismissAlarm(): void {
@@ -69,6 +70,7 @@ function run(text: string): string | undefined {
   const said = text.trim().replace(/[.,!?]+(?=\s|$)/g, '').replace(/^(please|can you|could you) /i, '').replace(/ please$/i, '')
   if (HOME.test(said)) return ''
   if (WEATHER.test(said)) return weatherSentence() || undefined
+  if (WARNINGS.test(said)) return warningsText()
   if (TIMER_OFF.test(said)) return cancelTimers()
   if (TIMER_LEFT.test(said)) return timers.length ? timersLine.get() : 'No timer is running.'
   const timer = TIMER.exec(said)
@@ -107,11 +109,16 @@ function tick(): void {
   if (over.length) {
     timers = timers.filter(t => t.endsAt > now)
     save(TIMERS_KEY, timers)
-    alarm.set(`Time's up: ${over.map(t => t.length).join(', ')}`)
-    alarmEndsAt = now + ALARM_MS
-    void beep()
+    ring(`Time's up: ${over.map(t => t.length).join(', ')}`)
   } else if (alarm.get() && now > alarmEndsAt) dismissAlarm()
   timersLine.set(timers.length ? `Timer: ${timers.map(t => left(t.endsAt - now)).join(', ')}` : '')
+}
+
+// Shows a text until OK, or for a while. One that is still there stays in front of it.
+function ring(text: string): void {
+  alarm.set([alarm.get(), text].filter(Boolean).join('. '))
+  alarmEndsAt = Date.now() + ALARM_MS
+  void beep()
 }
 
 // Seconds only at the end, so the lens is not redrawn every second for an hour.
@@ -129,7 +136,7 @@ async function beep(): Promise<void> {
     await files.promises.writeFile(BEEP_FILE, beeps())
     await audioPlayback.playFile({ path: BEEP_FILE, targets: ['phone'], conflict: 'interrupt', onTargetLoss: 'stopAll' })
   } catch (e) {
-    logger.warn(`timer sound failed: ${messageOf(e)}`)
+    logger.warn(`alarm sound failed: ${messageOf(e)}`)
   }
 }
 

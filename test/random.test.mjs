@@ -8,6 +8,9 @@ const SEEDS = Number(process.env.SEEDS ?? 6)
 const STEPS = 60
 const WORDS = ['ask', 'stop', 'mute', 'new chat', 'cancel', 'next', 'What is the capital of France?', 'send', 'Set a timer for 20 seconds', 'cancel the timer', 'Add milk to my list', 'Remove milk from my list', 'go home', 'okay']
 
+const at = hours => new Date(Date.now() + hours * 3_600_000).toISOString()
+const tornado = { event: 'Tornado Warning', status: 'Actual', messageType: 'Alert', description: '', effective: at(-1), expires: at(1) }
+
 function dice(seed) {
   return () => {
     seed = (seed * 1103515245 + 12345) % 2147483648
@@ -21,7 +24,7 @@ describe('random use', { concurrency: SEEDS }, () => {
       const random = dice(seed)
       const pick = list => list[Math.floor(random() * list.length)]
       let broken = false
-      const server = await startServer({ reply: () => broken ? { status: 500, body: 'broken' } : pick([['Paris.'], ['It is ', null], ['It is Paris. ', 'It lies on the Seine. ', 'It is large.']]) })
+      const server = await startServer({ reply: () => broken ? { status: 500, body: 'broken' } : pick([['Paris.'], ['It is ', null], ['It is Paris. ', 'It lies on the Seine. ', 'It is large.']]), alerts: () => broken ? 500 : pick([[], [tornado]]) })
       const app = await startApp(server.url, { speakAnswers: random() < 0.5, darkLens: random() < 0.5 }, { place: random() < 0.5 ? { latitude: 40.7128, longitude: -74.006 } : undefined })
       app.phone.random = random
       for (let step = 0; step < STEPS; step++) {

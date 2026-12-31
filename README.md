@@ -9,6 +9,8 @@ OpenAI-compatible `/v1/chat/completions` works.
 ![The glasses send your words to AskLens on the phone, which asks your LLM over https and streams the answer back](docs/flow.png)
 
 - **A home screen.** Clock, date, weather, your timers and your to-do list.
+- **Weather warnings** for the next three days: official alerts in the US, and strong wind, heavy rain, snow, ice,
+  hail, heat and cold from the forecast everywhere. A tornado, flash flood or similar warning beeps and waits for **OK**.
 - **Timers and a list by voice**, without the model: see [What you can say](#what-you-can-say).
 - **Hands-free.** The mic opens when the app starts and after each answer. Ask, pause, and it sends. Say
   "stop" or press **Stop** to end an answer or its voice. The mic closes by itself after about 20 seconds.
@@ -41,6 +43,7 @@ Anything else goes to your model. These stay on the phone, and work in English:
 | "How much time is left?", "Cancel the timer" | |
 | "Add milk to my list", "Remove milk from my list" | "Show my list" numbers it, so "remove number 2 from my list" works too. |
 | "What's the weather?" | Today's weather for where the phone is. |
+| "Any weather warnings?" | What is coming in the next three days. |
 | "Go home", "New chat", "Stop", "Mute" | |
 
 Timers need AskLens to be open: RayNeo's app gives an rApp no way to wake up later. One that ended up to an
@@ -145,8 +148,9 @@ sends that text to the server you set up and nowhere else. It has no analytics. 
 the phone.
 
 For the weather, it sends the phone's position, rounded to about a kilometer, to
-[Open-Meteo](https://open-meteo.com) every half hour while it is open. **Weather: off** on the phone page stops
-that, and so does refusing the location.
+[Open-Meteo](https://open-meteo.com) every half hour while it is open, and to the US National Weather Service
+([weather.gov](https://www.weather.gov)) every three minutes. **Weather: off** on the phone page stops
+both, and so does refusing the location.
 
 Settings, with the API key, stay in the app's storage on the phone. With hands-free on, talk near the open mic is sent as a question;
 press **Mute**, or
@@ -154,6 +158,8 @@ switch hands-free off on the phone page, if you do not want that.
 
 ## If something goes wrong
 
+- **Do not rely on the weather warnings alone.** They need AskLens open, the phone's internet and its location, and
+  can come late or not at all.
 - **Can't reach the server.** Is it running, and is Tailscale connected on the phone? Open the address
   with `/models` at the end in the phone's browser.
 - **HTTP 403 from Ollama.** The proxy is missing, see above.
@@ -173,10 +179,10 @@ SEEDS=30 npm test                                       # more random use
 node test/live.mjs http://127.0.0.1:8000 my-model       # a real server
 ```
 
-A build can reach up to 16 servers, and the weather is one of them: add `--also api.groq.com` to `setup` for each further one.
+A build can reach up to 16 servers, and the weather takes two of them: add `--also api.groq.com` to `setup` for each further one.
 
 `src/assistant.ts` runs a question from mic to answer, `src/handsFree.ts` the open mic, `src/chat.ts` the
-LLM request, `src/home.ts` the timers and the list, `src/weather.ts` the weather, `src/headWake.ts` the lift of the head, `src/lensLink.ts` the way back after
+LLM request, `src/home.ts` the timers and the list, `src/weather.ts` and `src/warnings.ts` the weather, `src/headWake.ts` the lift of the head, `src/lensLink.ts` the way back after
 a lost link, and `src/GlassesScene.ts` draws the lens.
 
 [Notes for RayNeo iO developers](docs/rayneo-notes.md) has what I learned on real glasses, for any rApp.
