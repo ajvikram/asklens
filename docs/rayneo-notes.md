@@ -57,7 +57,8 @@ Only closing the RayNeo app clears them. If your app listens a lot, keep the num
 - **`GeoMap` works on the phone only.** Streets drawn as lines with `Custom` work on the glasses: 420 points,
   redrawn every second, were fine.
 - **For head movement, use `sensors.imu`** with `coordinateFrame: 'sensor'`. `sensors.deviceMotion` answered
-  `UNAVAILABLE`.
+  `UNAVAILABLE`. In every lift of the head I logged, the accelerometer's y rose: see
+  [`headWake.ts`](../src/headWake.ts).
 - **`widgets.devices()` answered `NOT_READY`** every time.
 
 ## Network and storage

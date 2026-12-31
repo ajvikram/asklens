@@ -7,7 +7,8 @@
   "permissions": [
     "location",
     "microphone",
-    "network"
+    "network",
+    "sensors"
   ],
   "scenes": {
     "glasses": "always",

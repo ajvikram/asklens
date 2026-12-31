@@ -2,6 +2,7 @@ import { Button, Column, Dimension, Row, Scroll, Space, Text, TextField, UIScene
 import { answer, clearConversation, hasHistory, messageOf, press, question, status } from './assistant'
 import { httpProblem } from './chat'
 import { closeMenu, openMenu } from './handsFree'
+import { trySensor } from './headWake'
 import { apiUrl, authHeaders, currentSettings, saveSettings, validateSettings, type Settings } from './settings'
 import { stopSpeaking } from './speech'
 import { refreshWeather } from './weather'
@@ -44,6 +45,8 @@ export class PhoneScene extends UIScene {
   private readonly voiceLabel = state('')
   private readonly handsFreeLabel = state('')
   private readonly weatherLabel = state('')
+  private readonly darkLabel = state('')
+  private readonly darkProblem = state('')
   private readonly inSettings = state(false)
 
   protected override onCreate(): void {
@@ -66,6 +69,7 @@ export class PhoneScene extends UIScene {
     this.voiceLabel.set(currentSettings().speakAnswers ? 'Voice: on' : 'Voice: off')
     this.handsFreeLabel.set(currentSettings().handsFree ? 'Hands-free: on' : 'Hands-free: off')
     this.weatherLabel.set(currentSettings().weather ? 'Weather: on' : 'Weather: off')
+    this.darkLabel.set(currentSettings().darkLens ? 'Dark lens: on' : 'Dark lens: off')
   }
 
   private async store(next: Settings): Promise<boolean> {
@@ -95,6 +99,13 @@ export class PhoneScene extends UIScene {
   private async toggleWeather(): Promise<void> {
     const s = currentSettings()
     if (await this.store({ ...s, weather: !s.weather })) refreshWeather()
+  }
+
+  private async toggleDark(): Promise<void> {
+    const s = currentSettings()
+    this.darkProblem.set('')
+    if (!(await this.store({ ...s, darkLens: !s.darkLens })) || s.darkLens) return
+    if (!(await trySensor())) this.darkProblem.set('The motion sensor did not start. Until it does, only the crown lights the lens.')
   }
 
   private async save(): Promise<void> {
@@ -158,8 +169,11 @@ export class PhoneScene extends UIScene {
       Row({}, [
         wide(this.weatherLabel, () => void this.toggleWeather()),
         Space(12),
-        wide('Settings', () => this.openSettings(true)),
+        wide(this.darkLabel, () => void this.toggleDark()),
       ]),
+      Space(12),
+      wide('Settings', () => this.openSettings(true)),
+      Text({ str: this.darkProblem }).style({ width: Dimension.percent(1), fontSize: 14, textColor: colors.label }),
       Space(12),
       Text({ str: 'Weather by Open-Meteo.com, for about where this phone is.' }).style({ width: Dimension.percent(1), fontSize: 12, textColor: colors.label }),
     ]).style({ width: Dimension.percent(1) })

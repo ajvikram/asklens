@@ -18,6 +18,8 @@ OpenAI-compatible `/v1/chat/completions` works.
 - **Follow-up questions.** The last eight messages go along with each question. **New** starts over.
 - **Back to the home screen.** An answer nobody uses leaves the lens after a minute, or later if it is long. A
   question within ten minutes still follows on from it.
+- **Dark lens**, if you switch it on: the home screen goes dark after 20 seconds without use. Lift your head or
+  press the crown to light it. Off at first.
 - **Reasoning models.** Their thinking stays off the lens.
 - **Spoken answers**, if your server has `/v1/audio/speech`. They play on the phone's speaker.
 
@@ -126,7 +128,7 @@ tailscale serve --bg --https=443 http://127.0.0.1:8787
 
 ## Settings on the phone
 
-The first page has switches for hands-free, the voice and the weather. The rest is under **Settings**:
+The first page has switches for hands-free, the voice, the weather and the dark lens. The rest is under **Settings**:
 
 | Setting | What it does |
 |---|---|
@@ -174,7 +176,7 @@ node test/live.mjs http://127.0.0.1:8000 my-model       # a real server
 A build can reach up to 16 servers, and the weather is one of them: add `--also api.groq.com` to `setup` for each further one.
 
 `src/assistant.ts` runs a question from mic to answer, `src/handsFree.ts` the open mic, `src/chat.ts` the
-LLM request, `src/home.ts` the timers and the list, `src/weather.ts` the weather, `src/lensLink.ts` the way back after
+LLM request, `src/home.ts` the timers and the list, `src/weather.ts` the weather, `src/headWake.ts` the lift of the head, `src/lensLink.ts` the way back after
 a lost link, and `src/GlassesScene.ts` draws the lens.
 
 [Notes for RayNeo iO developers](docs/rayneo-notes.md) has what I learned on real glasses, for any rApp.
