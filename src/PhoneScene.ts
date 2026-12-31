@@ -7,6 +7,7 @@ import { apiUrl, authHeaders, currentSettings, saveSettings, validateSettings, t
 import { stopSpeaking } from './speech'
 import { closeTranslate, openTranslate, translating } from './translate'
 import { refreshWeather } from './weather'
+import { sports, startWorkout, type Sport } from './workout'
 
 const colors = { label: 0xa8a8a8, text: 0xf4f4f4, accent: 0x9de9c6 }
 // as many model names as fit under the button
@@ -29,6 +30,10 @@ function Field(label: string, bind: State<string>, placeholder: string, options:
 
 function wide(label: string | State<string>, run: () => void): UI {
   return Button({ label }).design({ kind: 'secondary' }).style({ width: 150 }).onClick(run)
+}
+
+function sportRow([first, second]: Sport[]): UI {
+  return Row({}, [wide(first, () => startWorkout(first)), Space(12), wide(second, () => startWorkout(second))])
 }
 
 export class PhoneScene extends UIScene {
@@ -179,6 +184,12 @@ export class PhoneScene extends UIScene {
         Space(12),
         wide('Settings', () => this.openSettings(true)),
       ]),
+      Space(24),
+      Text({ str: 'Track a workout. Keep this page open and the phone unlocked: the position stops when it locks.' }).style({ width: Dimension.percent(1), fontSize: 13, textColor: colors.label }),
+      Space(8),
+      sportRow(sports.slice(0, 2)),
+      Space(12),
+      sportRow(sports.slice(2)),
       Text({ str: this.darkProblem }).style({ width: Dimension.percent(1), fontSize: 14, textColor: colors.label }),
       Space(12),
       Text({ str: 'Weather by Open-Meteo.com, warnings also by weather.gov in the US, for about where this phone is.' }).style({ width: Dimension.percent(1), fontSize: 12, textColor: colors.label }),

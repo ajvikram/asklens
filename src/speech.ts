@@ -129,6 +129,13 @@ export function startVoice(): Voice {
   }
 }
 
+// For what is not an answer. Without a voice the lens still shows it.
+export function sayAloud(text: string): void {
+  const voice = startVoice()
+  voice.add(text)
+  voice.end().catch(e => logger.warn(`voice failed: ${String(e)}`))
+}
+
 // How much of the text to say next: whole sentences, at least least characters when there are more.
 function pieceSize(text: string, least: number, ended: boolean): number {
   for (const end of text.matchAll(/[.!?]["')\]]*\s+|\n+/g)) {

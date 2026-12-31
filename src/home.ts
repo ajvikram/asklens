@@ -5,6 +5,7 @@ import { duration, spoken } from './duration'
 import { speaking } from './speech'
 import { translateCommand } from './translate'
 import { initWeather, warningsText, weatherSentence } from './weather'
+import { workoutCommand } from './workout'
 
 // What the home screen shows besides the clock: timers and a to-do list. They live on the phone and work
 // by voice, in English, without asking the model.
@@ -83,7 +84,7 @@ function run(text: string): string | (() => void) | undefined {
   const [, done] = DONE.exec(said) ?? []
   if (done) return removeTodo(done)
   if (SHOW.test(said)) return todo.length ? todo.map((item, i) => `${i + 1}. ${item}`).join('\n') : 'Your list is empty.'
-  return translateCommand(said)
+  return translateCommand(said) ?? workoutCommand(said)
 }
 
 function startTimer(length: string, asked: boolean): string | undefined {
